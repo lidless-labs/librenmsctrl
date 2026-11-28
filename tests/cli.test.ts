@@ -107,6 +107,18 @@ describe("parseArgs", () => {
       .toEqual({ kind: "events-list", ...options });
   });
 
+  it("routes syslog and authlog list with their supported options", () => {
+    expect(parseArgs(["syslog", "list", "--hostname", "sw1", "--limit", "500"])).toEqual({
+      kind: "syslog-list", json: false, hostname: "sw1", limit: 500,
+    });
+    expect(parseArgs(["authlog", "list", "--limit", "1", "--json"])).toEqual({
+      kind: "authlog-list", json: true, limit: 1,
+    });
+    expect(parseArgs(["syslog", "list", "--hostname", " switch1 "])).toEqual({
+      kind: "syslog-list", json: false, hostname: "switch1", limit: 25,
+    });
+  });
+
   it("routes help and version", () => {
     expect(parseArgs([])).toEqual({ kind: "help" });
     expect(parseArgs(["help"])).toEqual({ kind: "help" });
@@ -128,6 +140,12 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["events", "list", "--from", "x&limit=1"])).toThrow(UsageError);
     expect(() => parseArgs(["devices", "list", "extra"])).toThrow(UsageError);
     expect(() => parseArgs(["status", "--bogus"])).toThrow(UsageError);
+    expect(() => parseArgs(["syslog", "list", "--hostname"])).toThrow(UsageError);
+    expect(() => parseArgs(["syslog", "list", "--limit", "501"])).toThrow(UsageError);
+    expect(() => parseArgs(["authlog", "list", "--limit", "0"])).toThrow(UsageError);
+    expect(() => parseArgs(["authlog", "list", "--hostname", "sw1"])).toThrow(UsageError);
+    expect(() => parseArgs(["syslog", "list", "--hostname", "   "])).toThrow("--hostname must not be empty");
+    expect(() => parseArgs(["syslog", "list", "--hostname", ""])).toThrow("--hostname must not be empty");
   });
 });
 
@@ -145,6 +163,24 @@ describe("run", () => {
     expect(client.get).toHaveBeenCalledWith("/system");
     const text = out.join("\n");
     expect(text).toContain("24.1.0");
+  });
+
+  it("calls syslog and authlog endpoints and returns count/logs JSON", async () => {
+    const syslogClient = { get: vi.fn().mockResolvedValue({ logs: [
+      { datetime: "2026-01-02 03:04:05", hostname: "switch1", device_id: 7, program: "snmpd", msg: "interface link down" },
+    ] }) };
+    const syslog = capture(syslogClient);
+    expect(await run(["syslog", "list", "--hostname", "sw/1?x=2", "--limit", "10"], syslog.deps)).toBe(0);
+    expect(syslogClient.get).toHaveBeenCalledWith(`/logs/syslog/${encodeURIComponent("sw/1?x=2")}?limit=10&sortorder=DESC`);
+    expect(syslog.out.join("\n")).toContain("2026-01-02 03:04:05  switch1  snmpd  interface link down");
+
+    const authlogClient = { get: vi.fn().mockResolvedValue({ logs: [
+      { datetime: "2026-01-02 03:05:06", user: "analyst", address: "192.0.2.17", result: "Login successful" },
+    ] }) };
+    const authlog = capture(authlogClient);
+    expect(await run(["authlog", "list", "--limit", "5"], authlog.deps)).toBe(0);
+    expect(authlogClient.get).toHaveBeenCalledWith("/logs/authlog?limit=5&sortorder=DESC");
+    expect(authlog.out.join("\n")).toContain("2026-01-02 03:05:06  analyst@192.0.2.17  Login successful");
   });
 
   it("emits labeled JSON with --json", async () => {
