@@ -157,17 +157,55 @@ describe("run", () => {
       get: vi.fn().mockResolvedValue({
         status: "ok",
         ports: [
-          { device_id: 1, ifName: "Gi0/1", ifInErrors: 2 },
-          { device_id: 1, ifName: "Gi0/2", ifInErrors: 99 },
+          { device_id: 1, ifName: "Gi0/1", ifInErrors: 999999999, ifInErrors_rate: 0 },
+          { device_id: 1, ifName: "Gi0/2", ifInErrors: 2, ifInErrors_rate: "2.5" },
         ],
       }),
     };
     const { out, deps } = capture(client);
     const code = await run(["ports", "health", "--limit", "1"], deps);
     expect(code).toBe(0);
+    expect(client.get).toHaveBeenCalledWith("/ports?columns=device_id,ifName,ifInErrors_rate,ifOutErrors_rate,ifSpeed,ifInOctets_rate,ifOutOctets_rate");
     const text = out.join("\n");
     expect(text).toContain("Gi0/2");
     expect(text).not.toContain("Gi0/1");
+    expect(text).toContain("errIn/s=2.5");
+  });
+
+  it("shows utilization percent and unavailable values through the CLI", async () => {
+    const ports = [
+      { ifName: "unknown", ifSpeed: 0, ifInOctets_rate: 1000000000, ifOutOctets_rate: 0 },
+      { ifName: "missing", ifSpeed: 1000000000, ifOutOctets_rate: 0 },
+      { ifName: "invalid", ifSpeed: "bad", ifInOctets_rate: 0, ifOutOctets_rate: 0 },
+      { ifName: "half", ifSpeed: "1000000000", ifInOctets_rate: "62500000", ifOutOctets_rate: 0 },
+      { ifName: "idle", ifSpeed: 1000000000, ifInOctets_rate: 0, ifOutOctets_rate: 0 },
+    ];
+    const client = { get: vi.fn().mockResolvedValue({ ports }) };
+    const human = capture(client);
+    expect(await run(["ports", "health", "--metric", "utilization"], human.deps)).toBe(0);
+    expect(human.out.join("\n")).toContain("util=50.0000%");
+    expect(human.out.join("\n")).toContain("util=-");
+    expect(human.out.join("\n")).not.toMatch(/NaN|Infinity/);
+
+    const json = capture(client);
+    expect(await run(["ports", "health", "--metric", "utilization", "--json"], json.deps)).toBe(0);
+    const payload = JSON.parse(json.out.join("\n"));
+    expect(payload.top.map((p: { ifName: string }) => p.ifName)).toEqual(["half", "idle", "unknown", "missing", "invalid"]);
+    expect(payload.top.map((p: { utilization_percent: number | null }) => p.utilization_percent)).toEqual([50, 0, null, null, null]);
+    expect(payload.top[0].ifInOctets_rate).toBe("62500000");
+  });
+
+  it("ranks outbound error rates through the CLI", async () => {
+    const client = { get: vi.fn().mockResolvedValue({ ports: [
+      { ifName: "historic", ifOutErrors: 999999999, ifOutErrors_rate: 0 },
+      { ifName: "active", ifOutErrors: 2, ifOutErrors_rate: "1.5" },
+    ] }) };
+    const { out, deps } = capture(client);
+    expect(await run(["ports", "health", "--metric", "errors_out", "--limit", "1", "--json"], deps)).toBe(0);
+    const payload = JSON.parse(out.join("\n"));
+    expect(payload.top).toHaveLength(1);
+    expect(payload.top[0].ifName).toBe("active");
+    expect(payload.top[0].ifOutErrors_rate).toBe("1.5");
   });
 
   it("status returns exit 1 when the system list is empty", async () => {

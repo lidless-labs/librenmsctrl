@@ -39,20 +39,20 @@ describe("golden successful tool result shape contracts", () => {
       {
         device_id: 7,
         ifName: "Gi0/1",
-        ifInErrors: 1,
-        ifOutErrors: 2,
+        ifInErrors_rate: 1,
+        ifOutErrors_rate: 2,
         ifSpeed: 1000,
-        ifInOctets: 10,
-        ifOutOctets: 20,
+        ifInOctets_rate: 10,
+        ifOutOctets_rate: 20,
       },
       {
         device_id: 7,
         ifName: "Gi0/2",
-        ifInErrors: 9,
-        ifOutErrors: 0,
+        ifInErrors_rate: 9,
+        ifOutErrors_rate: 0,
         ifSpeed: 1000,
-        ifInOctets: 1,
-        ifOutOctets: 1,
+        ifInOctets_rate: 1,
+        ifOutOctets_rate: 1,
       },
     ];
     const client = {
@@ -68,7 +68,7 @@ describe("golden successful tool result shape contracts", () => {
             return { status: "ok", alerts: [alert] };
           case "/logs/alertlog?limit=1":
             return { status: "ok", logs: [log] };
-          case "/ports?columns=device_id,ifName,ifInErrors,ifOutErrors,ifSpeed,ifInOctets,ifOutOctets":
+          case "/ports?columns=device_id,ifName,ifInErrors_rate,ifOutErrors_rate,ifSpeed,ifInOctets_rate,ifOutOctets_rate":
             return { status: "ok", ports };
           default:
             throw new Error(`unexpected path: ${path}`);
@@ -96,7 +96,7 @@ describe("golden successful tool result shape contracts", () => {
     expectCurrentSuccessShape(await execute(createLibrenmsPortHealthTool(getClient), { limit: 1 }), {
       metric: "errors_in",
       limit: 1,
-      top: [ports[1]],
+      top: [{ ...ports[1], utilization_percent: 1.6 }],
     });
   });
 });

@@ -1,6 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { ClientFactory } from "./_util.ts";
 import { jsonToolResult } from "./_util.ts";
+import { PORT_HEALTH_COLUMNS, rankPortHealth } from "../port-health.ts";
 
 const Schema = Type.Object(
   {
@@ -24,15 +25,12 @@ const Schema = Type.Object(
   { additionalProperties: false },
 );
 
-const COLUMNS =
-  "device_id,ifName,ifInErrors,ifOutErrors,ifSpeed,ifInOctets,ifOutOctets";
-
 export function createLibrenmsPortHealthTool(getClient: ClientFactory) {
   return {
     name: "librenms_port_health",
     label: "librenms: port health",
     description:
-      "Rank ports by errors_in (default), errors_out, or utilization via GET /api/v0/ports with client-side sort.",
+      "Rank ports by errors_in (default) or errors_out per second, or combined utilization percent: (ifInOctets_rate + ifOutOctets_rate) * 8 / ifSpeed * 100. Missing or invalid metric inputs sort last. Uses GET /api/v0/ports with client-side sort.",
     parameters: Schema,
     execute: async (_id: string, raw: Record<string, unknown>) => {
       const args = (raw ?? {}) as {
@@ -45,32 +43,8 @@ export function createLibrenmsPortHealthTool(getClient: ClientFactory) {
       const r = await client.get<{
         status: string;
         ports: Array<Record<string, unknown>>;
-      }>(`/ports?columns=${COLUMNS}`);
-      const ports = (r.ports ?? []) as Array<{
-        device_id: number;
-        ifName: string;
-        ifInErrors?: number;
-        ifOutErrors?: number;
-        ifSpeed?: number;
-        ifInOctets?: number;
-        ifOutOctets?: number;
-      }>;
-      const sorted = ports.slice().sort((a, b) => {
-        if (metric === "errors_in") {
-          return (b.ifInErrors ?? 0) - (a.ifInErrors ?? 0);
-        }
-        if (metric === "errors_out") {
-          return (b.ifOutErrors ?? 0) - (a.ifOutErrors ?? 0);
-        }
-        const aUtil = a.ifSpeed
-          ? ((a.ifInOctets ?? 0) + (a.ifOutOctets ?? 0)) / a.ifSpeed
-          : 0;
-        const bUtil = b.ifSpeed
-          ? ((b.ifInOctets ?? 0) + (b.ifOutOctets ?? 0)) / b.ifSpeed
-          : 0;
-        return bUtil - aUtil;
-      });
-      return jsonToolResult({ metric, limit, top: sorted.slice(0, limit) });
+      }>(`/ports?columns=${PORT_HEALTH_COLUMNS}`);
+      return jsonToolResult({ metric, limit, top: rankPortHealth(r.ports ?? [], metric, limit) });
     },
   };
 }
