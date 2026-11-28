@@ -12,6 +12,8 @@ export { createLibrenmsGetPortTool } from "./librenms_get_port.ts";
 export { createLibrenmsEventLogTool } from "./librenms_event_log.ts";
 export { createLibrenmsSyslogTool } from "./librenms_syslog.ts";
 export { createLibrenmsAuthlogTool } from "./librenms_authlog.ts";
+export { createLibrenmsListAlertRulesTool } from "./librenms_list_alert_rules.ts";
+export { createLibrenmsGetAlertRuleTool } from "./librenms_get_alert_rule.ts";
 export { createLibrenmsUnmuteAlertTool } from "./librenms_unmute_alert.ts";
 
 import { withAnnotations } from "./annotations.ts";
@@ -29,6 +31,8 @@ import { createLibrenmsGetPortTool } from "./librenms_get_port.ts";
 import { createLibrenmsEventLogTool } from "./librenms_event_log.ts";
 import { createLibrenmsSyslogTool } from "./librenms_syslog.ts";
 import { createLibrenmsAuthlogTool } from "./librenms_authlog.ts";
+import { createLibrenmsListAlertRulesTool } from "./librenms_list_alert_rules.ts";
+import { createLibrenmsGetAlertRuleTool } from "./librenms_get_alert_rule.ts";
 import { createLibrenmsUnmuteAlertTool } from "./librenms_unmute_alert.ts";
 import type { ClientFactory } from "./_util.ts";
 
@@ -53,6 +57,8 @@ export function buildAllTools(getClient: ClientFactory) {
     createLibrenmsEventLogTool(getClient),
     createLibrenmsSyslogTool(getClient),
     createLibrenmsAuthlogTool(getClient),
+    createLibrenmsListAlertRulesTool(getClient),
+    createLibrenmsGetAlertRuleTool(getClient),
     createLibrenmsUnmuteAlertTool(getClient),
   ]).map((tool) => ({
     ...tool,

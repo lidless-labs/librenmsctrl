@@ -78,7 +78,9 @@ export type Parsed =
   | { kind: "alerts-history"; json: boolean; deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined }
   | { kind: "events-list"; json: boolean; deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined }
   | { kind: "syslog-list"; json: boolean; hostname: string | undefined; limit: number }
-  | { kind: "authlog-list"; json: boolean; limit: number };
+  | { kind: "authlog-list"; json: boolean; limit: number }
+  | { kind: "rules-list"; json: boolean }
+  | { kind: "rules-get"; json: boolean; id: number };
 
 export const HELP = `librenmsctrl - read-only operator CLI for a LibreNMS instance
 
@@ -98,6 +100,8 @@ Commands:
   events list                  Recent device event-log entries
   syslog list                  Recent device syslog entries
   authlog list                 Recent LibreNMS authentication log entries
+  rules list                   List alert rules
+  rules get <id>               Fetch a single alert rule by id
   mcp                          Start the MCP server over stdio
   help                         Show this help
 
@@ -125,6 +129,7 @@ Command options:
   syslog list   --hostname <h>    Scope to a device hostname or numeric device id string
                 --limit <n>       Max entries, 1-500 (default 25)
   authlog list  --limit <n>       Max entries, 1-500 (default 25)
+  rules get <id>                 Integer id >= 1
 
 Environment:
   LIBRENMS_URL            Base URL of the LibreNMS instance (required)
@@ -313,6 +318,20 @@ function parseAuthlog(args: string[], json: boolean): Parsed {
   return { kind: "authlog-list", json, limit };
 }
 
+function parseRules(args: string[], json: boolean): Parsed {
+  const sub = args.shift();
+  if (sub === "list") {
+    ensureNoExtra(args);
+    return { kind: "rules-list", json };
+  }
+  if (sub === "get") {
+    const id = requirePositionalInt(args, "id", 1);
+    ensureNoExtra(args);
+    return { kind: "rules-get", json, id };
+  }
+  throw new UsageError(`Unknown rules subcommand: ${sub ?? "(none)"} (expected list|get)`);
+}
+
 function parseLogOptions(args: string[]): { deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined } {
   let deviceId: number | undefined;
   let limit = 25;
@@ -374,6 +393,8 @@ export function parseArgs(argv: string[]): Parsed {
       return parseSyslog(args, json);
     case "authlog":
       return parseAuthlog(args, json);
+    case "rules":
+      return parseRules(args, json);
     default:
       throw new UsageError(`Unknown command: ${cmd}`);
   }
@@ -474,6 +495,24 @@ function renderAlert(alert: Row | null): string {
   const lines = [`Alert ${asStr(alert.id)}`];
   for (const k of ["hostname", "device_id", "rule", "name", "severity", "state", "timestamp", "alerted"]) {
     if (alert[k] !== undefined) lines.push(`  ${k}: ${asStr(alert[k])}`);
+  }
+  return lines.join("\n");
+}
+
+function renderAlertRules(rules: Row[]): string {
+  if (!rules.length) return "No alert rules.";
+  const lines = [`${rules.length} alert rule(s):`];
+  for (const rule of rules) {
+    lines.push(`  [${asStr(rule.id)}] ${asStr(rule.name)}  sev=${asStr(rule.severity)} disabled=${asStr(rule.disabled)}  ${asStr(rule.rule)}`);
+  }
+  return lines.join("\n");
+}
+
+function renderAlertRule(rule: Row | null): string {
+  if (!rule) return "Alert rule not found.";
+  const lines = [`Alert rule ${asStr(rule.name)} [${asStr(rule.id)}]`];
+  for (const key of ["rule", "severity", "disabled", "device_id", "notes", "proc", "default_operation_step_duration_seconds", "alert_operation_id"]) {
+    if (rule[key] !== undefined) lines.push(`  ${key}: ${asStr(rule[key])}`);
   }
   return lines.join("\n");
 }
@@ -642,6 +681,19 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         const logs = r.logs ?? [];
         emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderAuthlog(logs));
         return 0;
+      }
+      case "rules-list": {
+        const r = await client.get<{ count?: number; rules?: Row[] }>("/rules");
+        const rules = r.rules ?? [];
+        const result = { count: r.count ?? rules.length, rules };
+        emit(parsed.json ? JSON.stringify(result, null, 2) : renderAlertRules(rules));
+        return 0;
+      }
+      case "rules-get": {
+        const r = await client.get<{ rules?: Row[] }>(`/rules/${encodeURIComponent(parsed.id)}`);
+        const rule = r.rules?.[0] ?? null;
+        emit(parsed.json ? JSON.stringify({ rule }, null, 2) : renderAlertRule(rule));
+        return rule ? 0 : 1;
       }
     }
   } catch (error) {

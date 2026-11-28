@@ -138,6 +138,12 @@ describe("parseArgs", () => {
     });
   });
 
+  it("routes alert rule subcommands", () => {
+    expect(parseArgs(["rules", "list", "--json"])).toEqual({ kind: "rules-list", json: true });
+    expect(parseArgs(["rules", "get", "42"])).toEqual({ kind: "rules-get", json: false, id: 42 });
+    expect(() => parseArgs(["rules", "get", "0"])).toThrow(UsageError);
+  });
+
   it("routes help and version", () => {
     expect(parseArgs([])).toEqual({ kind: "help" });
     expect(parseArgs(["help"])).toEqual({ kind: "help" });
@@ -234,6 +240,35 @@ describe("run", () => {
     expect(await run(["authlog", "list", "--limit", "5"], authlog.deps)).toBe(0);
     expect(authlogClient.get).toHaveBeenCalledWith("/logs/authlog?limit=5&sortorder=DESC");
     expect(authlog.out.join("\n")).toContain("2026-01-02 03:05:06  analyst@192.0.2.17  Login successful");
+  });
+
+  it("calls the alert rule list and get endpoints", async () => {
+    const listClient = { get: vi.fn().mockResolvedValue({ count: 1, rules: [{ id: "1", name: "Down" }] }) };
+    const list = capture(listClient);
+    expect(await run(["rules", "list", "--json"], list.deps)).toBe(0);
+    expect(listClient.get).toHaveBeenCalledWith("/rules");
+    expect(JSON.parse(list.out.join("\n"))).toMatchObject({ count: 1, rules: [{ id: "1", name: "Down" }] });
+
+    const getClient = { get: vi.fn().mockResolvedValue({ rules: [{ id: "7", severity: "critical" }] }) };
+    const get = capture(getClient);
+    expect(await run(["rules", "get", "7", "--json"], get.deps)).toBe(0);
+    expect(getClient.get).toHaveBeenCalledWith("/rules/7");
+    expect(JSON.parse(get.out.join("\n"))).toMatchObject({ rule: { id: "7", severity: "critical" } });
+  });
+
+  it("renders alert rules as human-readable text without --json", async () => {
+    const listClient = { get: vi.fn().mockResolvedValue({ count: 1, rules: [{ id: "7", name: "Device down", severity: "critical", disabled: 0, rule: "devices.status = 0" }] }) };
+    const list = capture(listClient);
+    expect(await run(["rules", "list"], list.deps)).toBe(0);
+    expect(list.out.join("\n")).toContain("[7] Device down  sev=critical disabled=0  devices.status = 0");
+    expect(list.out.join("\n").startsWith("{")).toBe(false);
+
+    const getClient = { get: vi.fn().mockResolvedValue({ rules: [{ id: "7", name: "Device down", severity: "critical", disabled: 0, rule: "devices.status = 0" }] }) };
+    const get = capture(getClient);
+    expect(await run(["rules", "get", "7"], get.deps)).toBe(0);
+    expect(get.out.join("\n")).toContain("Alert rule Device down [7]");
+    expect(get.out.join("\n")).toContain("  severity: critical");
+    expect(get.out.join("\n").startsWith("{")).toBe(false);
   });
 
   it("emits labeled JSON with --json", async () => {
