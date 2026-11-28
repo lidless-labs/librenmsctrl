@@ -53,7 +53,7 @@ export class UsageError extends Error {}
 type DeviceType = "all" | "up" | "down" | "ignored" | "disabled";
 type AlertState = 0 | 1 | 2;
 type AlertSeverity = "ok" | "warning" | "critical";
-type AlertOrder = "timestamp DESC" | "timestamp ASC";
+type AlertOrder = "timestamp desc" | "timestamp asc";
 
 export type Parsed =
   | { kind: "help" }
@@ -114,7 +114,7 @@ Command options:
   alerts list   --state <s>    0=ok | 1=active | 2=ack
                 --severity <s> ok | warning | critical
                 --rule <id>    Alert rule ID (integer >= 1)
-                --order <o>    timestamp DESC | timestamp ASC
+                --order <o>    timestamp desc | timestamp asc (case-insensitive)
   alerts history --device-id <n>  Scope to a device id
                  --limit <n>      Max entries (default 25)
   events list   --device-id <n>   Scope to a device id
@@ -244,7 +244,11 @@ function parseAlerts(args: string[], json: boolean): Parsed {
       } else if (a === "--rule") {
         rule = requireInt(args.shift(), "--rule", 1, Number.MAX_SAFE_INTEGER);
       } else if (a === "--order") {
-        order = requireEnum(args.shift(), ["timestamp DESC", "timestamp ASC"] as const, "--order");
+        order = requireEnum(
+          requireValue(args.shift(), "--order").toLowerCase(),
+          ["timestamp desc", "timestamp asc"] as const,
+          "--order",
+        );
       } else {
         throw new UsageError(a.startsWith("--") ? `Unknown option: ${a}` : `Unexpected argument: ${a}`);
       }
@@ -572,7 +576,7 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         if (parsed.state !== undefined) query.set("state", String(parsed.state));
         if (parsed.severity !== undefined) query.set("severity", parsed.severity);
         if (parsed.rule !== undefined) query.set("alert_rule", String(parsed.rule));
-        if (parsed.order !== undefined) query.set("order", parsed.order);
+        if (parsed.order !== undefined) query.set("order", parsed.order.toLowerCase());
         const search = query.toString();
         const path = search ? `/alerts?${search}` : "/alerts";
         const r = await client.get<{ alerts?: Row[] }>(path);

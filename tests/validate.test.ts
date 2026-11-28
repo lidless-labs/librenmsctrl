@@ -52,6 +52,14 @@ describe("validateToolArgs", () => {
     expect(() => validateToolArgs(tool.parameters, tool.name, { alert_rule: 0 })).toThrow(ValidationError);
   });
 
+  it("accepts ascending and descending alert order in either case", () => {
+    const tool = createLibrenmsListAlertsTool(dummy);
+    expect(() => validateToolArgs(tool.parameters, tool.name, { order: "timestamp ASC" })).not.toThrow();
+    expect(() => validateToolArgs(tool.parameters, tool.name, { order: "timestamp asc" })).not.toThrow();
+    expect(() => validateToolArgs(tool.parameters, tool.name, { order: "timestamp DESC" })).not.toThrow();
+    expect(() => validateToolArgs(tool.parameters, tool.name, { order: "timestamp desc" })).not.toThrow();
+  });
+
   it("rejects unknown extra properties (additionalProperties:false)", () => {
     const tool = createLibrenmsGetAlertTool(dummy);
     expect(() =>

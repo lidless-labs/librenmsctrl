@@ -65,10 +65,12 @@ describe("librenms_list_alerts", () => {
   it.each([
     [{ severity: "critical" }, "/api/v0/alerts?severity=critical"],
     [{ alert_rule: 49 }, "/api/v0/alerts?alert_rule=49"],
-    [{ order: "timestamp ASC" }, "/api/v0/alerts?order=timestamp+ASC"],
+    [{ order: "timestamp ASC" }, "/api/v0/alerts?order=timestamp+asc"],
+    [{ order: "timestamp asc" }, "/api/v0/alerts?order=timestamp+asc"],
+    [{ order: "timestamp DESC" }, "/api/v0/alerts?order=timestamp+desc"],
     [
       { state: 1, severity: "warning", alert_rule: 49, order: "timestamp DESC" },
-      "/api/v0/alerts?state=1&severity=warning&alert_rule=49&order=timestamp+DESC",
+      "/api/v0/alerts?state=1&severity=warning&alert_rule=49&order=timestamp+desc",
     ],
   ] as const)("passes filters %j into the query string", async (filters, expectedPath) => {
     fake = await startFakeLibreNms([

@@ -21,8 +21,13 @@ const Schema = Type.Object(
     ),
     order: Type.Optional(
       Type.Union(
-        [Type.Literal("timestamp DESC"), Type.Literal("timestamp ASC")],
-        { description: "Sort alerts by timestamp, descending or ascending." },
+        [
+          Type.Literal("timestamp DESC"),
+          Type.Literal("timestamp ASC"),
+          Type.Literal("timestamp desc"),
+          Type.Literal("timestamp asc"),
+        ],
+        { description: "Sort alerts by timestamp, descending or ascending; direction is case-insensitive." },
       ),
     ),
   },
@@ -41,13 +46,13 @@ export function createLibrenmsListAlertsTool(getClient: ClientFactory) {
         state?: 0 | 1 | 2;
         severity?: "ok" | "warning" | "critical";
         alert_rule?: number;
-        order?: "timestamp DESC" | "timestamp ASC";
+        order?: "timestamp DESC" | "timestamp ASC" | "timestamp desc" | "timestamp asc";
       };
       const query = new URLSearchParams();
       if (args.state !== undefined) query.set("state", String(args.state));
       if (args.severity !== undefined) query.set("severity", args.severity);
       if (args.alert_rule !== undefined) query.set("alert_rule", String(args.alert_rule));
-      if (args.order !== undefined) query.set("order", args.order);
+      if (args.order !== undefined) query.set("order", args.order.toLowerCase());
       const search = query.toString();
       const path = search ? `/alerts?${search}` : "/alerts";
       const client = getClient();

@@ -78,7 +78,15 @@ describe("parseArgs", () => {
       state: undefined,
       severity: "critical",
       rule: 49,
-      order: "timestamp DESC",
+      order: "timestamp desc",
+    });
+    expect(parseArgs(["alerts", "list", "--order", "timestamp asc"])).toMatchObject({
+      kind: "alerts-list",
+      order: "timestamp asc",
+    });
+    expect(parseArgs(["alerts", "list", "--order", "timestamp ASC"])).toMatchObject({
+      kind: "alerts-list",
+      order: "timestamp asc",
     });
     expect(parseArgs(["alerts", "get", "7"])).toEqual({
       kind: "alerts-get",
@@ -151,7 +159,7 @@ describe("run", () => {
     const client = { get: vi.fn().mockResolvedValue({ alerts: [] }) };
     const { deps } = capture(client);
     expect(await run(["alerts", "list", "--severity", "warning", "--rule", "49", "--order", "timestamp ASC"], deps)).toBe(0);
-    expect(client.get).toHaveBeenCalledWith("/alerts?severity=warning&alert_rule=49&order=timestamp+ASC");
+    expect(client.get).toHaveBeenCalledWith("/alerts?severity=warning&alert_rule=49&order=timestamp+asc");
 
     client.get.mockClear();
     expect(await run(["alerts", "list", "--severity", "urgent"], deps)).toBe(2);
