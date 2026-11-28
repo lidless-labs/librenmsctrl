@@ -35,13 +35,13 @@ describe("tool annotations", () => {
     assertToolAnnotations(new Map<string, ToolAnnotations | undefined>(tools.map((t) => [t.name, t.annotations])));
   });
 
-  it("marks the 12 reads read-only and the 3 writes destructive", () => {
+  it("marks the 14 reads read-only and the 3 writes destructive", () => {
     for (const tool of tools) {
       const isRead = TOOL_TIERS[tool.name] === "read";
       expect(tool.annotations.readOnlyHint, tool.name).toBe(isRead);
       expect(tool.annotations.destructiveHint, tool.name).toBe(!isRead);
     }
-    expect(tools.filter((t) => t.annotations.readOnlyHint)).toHaveLength(12);
+    expect(tools.filter((t) => t.annotations.readOnlyHint)).toHaveLength(14);
   });
 
   it("serves the annotations over tools/list", async () => {
@@ -49,7 +49,7 @@ describe("tool annotations", () => {
     const { client, close } = await connect(fake.baseUrl);
     try {
       const listed = (await client.listTools()).tools;
-      expect(listed).toHaveLength(15);
+      expect(listed).toHaveLength(17);
       expect(listed.find((t) => t.name === "librenms_status")?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
       expect(listed.find((t) => t.name === "librenms_ack_alert")?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     } finally {

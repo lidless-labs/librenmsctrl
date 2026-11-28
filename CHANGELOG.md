@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Added read tools and CLI commands for device syslog and LibreNMS authentication logs, with optional syslog hostname scoping and limits bounded to 1-500.
+- Added read-only `librenms_list_alert_rules` and `librenms_get_alert_rule` tools, plus `rules list` and `rules get <id>` CLI commands.
 
 ### Fixed
 - Port health in the tool and CLI ranks per-second error rates instead of lifetime counters. Utilization is combined inbound and outbound octet rates converted to percent of port speed; unavailable or invalid metric inputs sort last. Results preserve raw rate fields and include `utilization_percent` (`null` when unavailable).

@@ -68,7 +68,9 @@ export type Parsed =
   | { kind: "alerts-history"; json: boolean; deviceId: number | undefined; limit: number }
   | { kind: "events-list"; json: boolean; deviceId: number | undefined; limit: number }
   | { kind: "syslog-list"; json: boolean; hostname: string | undefined; limit: number }
-  | { kind: "authlog-list"; json: boolean; limit: number };
+  | { kind: "authlog-list"; json: boolean; limit: number }
+  | { kind: "rules-list"; json: boolean }
+  | { kind: "rules-get"; json: boolean; id: number };
 
 export const HELP = `librenmsctrl - read-only operator CLI for a LibreNMS instance
 
@@ -88,6 +90,8 @@ Commands:
   events list                  Recent device event-log entries
   syslog list                  Recent device syslog entries
   authlog list                 Recent LibreNMS authentication log entries
+  rules list                   List alert rules
+  rules get <id>               Fetch a single alert rule by id
   mcp                          Start the MCP server over stdio
   help                         Show this help
 
@@ -285,6 +289,20 @@ function parseAuthlog(args: string[], json: boolean): Parsed {
   return { kind: "authlog-list", json, limit };
 }
 
+function parseRules(args: string[], json: boolean): Parsed {
+  const sub = args.shift();
+  if (sub === "list") {
+    ensureNoExtra(args);
+    return { kind: "rules-list", json };
+  }
+  if (sub === "get") {
+    const id = requirePositionalInt(args, "id", 1);
+    ensureNoExtra(args);
+    return { kind: "rules-get", json, id };
+  }
+  throw new UsageError(`Unknown rules subcommand: ${sub ?? "(none)"} (expected list|get)`);
+}
+
 function parseLogOptions(args: string[]): { deviceId: number | undefined; limit: number } {
   let deviceId: number | undefined;
   let limit = 25;
@@ -327,6 +345,8 @@ export function parseArgs(argv: string[]): Parsed {
       return parseSyslog(args, json);
     case "authlog":
       return parseAuthlog(args, json);
+    case "rules":
+      return parseRules(args, json);
     default:
       throw new UsageError(`Unknown command: ${cmd}`);
   }
@@ -596,6 +616,19 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         const logs = r.logs ?? [];
         emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderAuthlog(logs));
         return 0;
+      }
+      case "rules-list": {
+        const r = await client.get<{ count?: number; rules?: Row[] }>("/rules");
+        const rules = r.rules ?? [];
+        const result = { count: r.count ?? rules.length, rules };
+        emit(parsed.json ? JSON.stringify(result, null, 2) : `${result.count} alert rule(s):\n${JSON.stringify(rules, null, 2)}`);
+        return 0;
+      }
+      case "rules-get": {
+        const r = await client.get<{ rules?: Row[] }>(`/rules/${encodeURIComponent(parsed.id)}`);
+        const rule = r.rules?.[0] ?? null;
+        emit(JSON.stringify({ rule }, null, 2));
+        return rule ? 0 : 1;
       }
     }
   } catch (error) {

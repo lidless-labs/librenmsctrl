@@ -75,13 +75,13 @@ export LIBRENMS_TOKEN=<your-api-token>
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | npx -y @solomonneas/librenms-mcp
 ```
 
-You should get back a JSON listing of the 15 tools above. In normal use you point an MCP client at the same command instead.
+You should get back a JSON listing of the 17 tools above. In normal use you point an MCP client at the same command instead.
 
 ## Tools
 
-The MCP adapter exposes 15 tools: 12 reads, 3 confirm-gated safe writes. This list is generated from the server's tool registration in [`mcp-server.ts`](mcp-server.ts).
+The MCP adapter exposes 17 tools: 14 reads, 3 confirm-gated safe writes. This list is generated from the server's tool registration in [`mcp-server.ts`](mcp-server.ts).
 
-**Reads (12, open):**
+**Reads (14, open):**
 
 | Tool | What it does |
 |---|---|
@@ -97,6 +97,8 @@ The MCP adapter exposes 15 tools: 12 reads, 3 confirm-gated safe writes. This li
 | `librenms_event_log` | Read the device event log. |
 | `librenms_syslog` | Read device syslog, optionally scoped to a hostname or device id. |
 | `librenms_authlog` | Read LibreNMS authentication log entries. |
+| `librenms_list_alert_rules` | List alert rules, including their expressions and status. |
+| `librenms_get_alert_rule` | Fetch one alert rule by id. |
 
 **Safe writes (3, require `confirm: true`):**
 
@@ -132,6 +134,8 @@ librenmsctrl ports health --metric errors_in --limit 10
 librenmsctrl alerts list --state 1        # 0=ok, 1=active, 2=ack
 librenmsctrl alerts get 7
 librenmsctrl alerts history --device-id 3 --limit 25
+librenmsctrl rules list --json
+librenmsctrl rules get 42 --json
 librenmsctrl events list --limit 50
 librenmsctrl syslog list --hostname switch1 --limit 50
 librenmsctrl authlog list --limit 50
