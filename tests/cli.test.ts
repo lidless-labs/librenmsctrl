@@ -100,10 +100,10 @@ describe("parseArgs", () => {
   });
 
   it("routes the log window and paging flags", () => {
-    const options = { json: false, deviceId: 4, limit: 50, start: 2, from: "2026-05-17 02:00:00", to: "123", order: "DESC" };
-    expect(parseArgs(["alerts", "history", "--device-id", "4", "--limit", "50", "--start", "2", "--from", "2026-05-17 02:00:00", "--to", "123", "--order", "DESC"]))
+    const options = { json: false, deviceId: 4, limit: 50, start: 2, from: "123", to: "456", order: "DESC" };
+    expect(parseArgs(["alerts", "history", "--device-id", "4", "--limit", "50", "--start", "2", "--from", "123", "--to", "456", "--order", "DESC"]))
       .toEqual({ kind: "alerts-history", ...options });
-    expect(parseArgs(["events", "list", "--device-id", "4", "--limit", "50", "--start", "2", "--from", "2026-05-17 02:00:00", "--to", "123", "--order", "DESC"]))
+    expect(parseArgs(["events", "list", "--device-id", "4", "--limit", "50", "--start", "2", "--from", "123", "--to", "456", "--order", "DESC"]))
       .toEqual({ kind: "events-list", ...options });
   });
 
@@ -136,8 +136,10 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["ports", "get", "0"])).toThrow(UsageError);
     expect(() => parseArgs(["alerts", "list", "--state", "9"])).toThrow(UsageError);
     expect(() => parseArgs(["ports", "health", "--metric", "bogus"])).toThrow(UsageError);
-    expect(() => parseArgs(["events", "list", "--limit", "501"])).toThrow(UsageError);
+    expect(() => parseArgs(["events", "list", "--limit", "10001"])).toThrow(UsageError);
     expect(() => parseArgs(["events", "list", "--from", "x&limit=1"])).toThrow(UsageError);
+    expect(() => parseArgs(["events", "list", "--from", "123", "--to", "2026-05-17 03:00:00"])).toThrow(UsageError);
+    expect(() => parseArgs(["events", "list", "--from", "456", "--to", "123"])).toThrow(UsageError);
     expect(() => parseArgs(["devices", "list", "extra"])).toThrow(UsageError);
     expect(() => parseArgs(["status", "--bogus"])).toThrow(UsageError);
     expect(() => parseArgs(["syslog", "list", "--hostname"])).toThrow(UsageError);
@@ -150,6 +152,23 @@ describe("parseArgs", () => {
 });
 
 describe("run", () => {
+  it("passes the exact time-window and row-offset query for both log commands", async () => {
+    const eventsClient = { get: vi.fn().mockResolvedValue({ logs: [], total: 0 }) };
+    const events = capture(eventsClient);
+    expect(await run([
+      "events", "list", "--device-id", "7", "--limit", "10000", "--start", "25",
+      "--from", "2026-05-17 02:00:00", "--to", "2026-05-17 03:00:00", "--order", "DESC",
+    ], events.deps)).toBe(0);
+    expect(eventsClient.get).toHaveBeenCalledWith("/logs/eventlog/7?limit=10000&start=25&from=2026-05-17+02%3A00%3A00&to=2026-05-17+03%3A00%3A00&sortorder=DESC");
+
+    const alertsClient = { get: vi.fn().mockResolvedValue({ logs: [], total: 0 }) };
+    const alerts = capture(alertsClient);
+    expect(await run([
+      "alerts", "history", "--limit", "20", "--start", "0", "--from", "100", "--to", "200", "--order", "ASC",
+    ], alerts.deps)).toBe(0);
+    expect(alertsClient.get).toHaveBeenCalledWith("/logs/alertlog?limit=20&start=0&from=100&to=200&sortorder=ASC");
+  });
+
   it("prints human status output and exits 0", async () => {
     const client = {
       get: vi.fn().mockResolvedValue({

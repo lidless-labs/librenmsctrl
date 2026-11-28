@@ -131,12 +131,14 @@ librenmsctrl ports get 42
 librenmsctrl ports health --metric errors_in --limit 10
 librenmsctrl alerts list --state 1        # 0=ok, 1=active, 2=ack
 librenmsctrl alerts get 7
-librenmsctrl alerts history --device-id 3 --limit 25 --from '2026-05-17 02:00:00' --to '2026-05-17 03:00:00' --start 0 --order DESC
-librenmsctrl events list --limit 50 --start 1
+librenmsctrl alerts history --device-id 3 --limit 25 --from '2026-05-17 02:00:00' --to '2026-05-17 03:00:00' --start 200 --order DESC
+librenmsctrl events list --limit 50 --start 100
 librenmsctrl syslog list --hostname switch1 --limit 50
 librenmsctrl authlog list --limit 50
 librenmsctrl --json status                # raw JSON for piping
 ```
+
+For event and alert logs, `--start` skips that many rows. Date values for `--from` and `--to` use the LibreNMS server timezone.
 
 Run `librenmsctrl help` for the full flag list. It reads the same `LIBRENMS_URL`, `LIBRENMS_TOKEN`, `LIBRENMS_TLS_INSECURE`, and `LIBRENMS_REQUEST_TIMEOUT_MS` env vars as the server. Exit codes: `0` success, `1` runtime error (LibreNMS unreachable, call failed, or `status` with no system data), `2` usage error (unknown command/flag or bad value).
 

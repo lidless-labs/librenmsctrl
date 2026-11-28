@@ -7,7 +7,7 @@ import { redact } from "./security.ts";
 import { ValidationError } from "./validate.ts";
 import { serve } from "../mcp-server.ts";
 import { PORT_HEALTH_COLUMNS, rankPortHealth, type HealthMetric } from "./port-health.ts";
-import { safeLogBoundary } from "./tools/_util.ts";
+import { safeLogWindow } from "./tools/_util.ts";
 
 export const VERSION = "0.2.2";
 
@@ -106,8 +106,8 @@ Command options:
   alerts list   --state <s>    0=ok | 1=active | 2=ack
   alerts history --device-id <n>  Scope to a device id
                  --limit <n>      Max entries (default 25, max 500)
-                 --from <time|id> --to <time|id>  Filter window
-                 --start <n>      Page number (default 0)
+                 --from <time|id> --to <time|id>  Filter window (dates use server timezone)
+                 --start <n>      Rows to skip (default 0)
                  --order <ASC|DESC>  Sort order
   events list    (same options as alerts history)
   syslog list   --hostname <h>    Scope to a device hostname or numeric device id string
@@ -300,22 +300,25 @@ function parseLogOptions(args: string[]): { deviceId: number | undefined; limit:
     if (a === "--device-id") {
       deviceId = requireInt(args.shift(), "--device-id", 1, Number.MAX_SAFE_INTEGER);
     } else if (a === "--limit") {
-      limit = requireInt(args.shift(), "--limit", 1, 500);
+      limit = requireInt(args.shift(), "--limit", 1, 10000);
     } else if (a === "--start") {
       start = requireInt(args.shift(), "--start", 0, Number.MAX_SAFE_INTEGER);
-    } else if (a === "--from" || a === "--to") {
-      const value = requireValue(args.shift(), a);
-      try {
-        if (a === "--from") from = safeLogBoundary(value, "from");
-        else to = safeLogBoundary(value, "to");
-      } catch (error) {
-        throw new UsageError(error instanceof Error ? error.message : String(error));
-      }
+    } else if (a === "--from") {
+      from = requireValue(args.shift(), a);
+    } else if (a === "--to") {
+      to = requireValue(args.shift(), a);
     } else if (a === "--order") {
       order = requireEnum(args.shift(), ["ASC", "DESC"] as const, "--order");
     } else {
       throw new UsageError(a.startsWith("--") ? `Unknown option: ${a}` : `Unexpected argument: ${a}`);
     }
+  }
+  try {
+    const window = safeLogWindow(from, to);
+    from = window.from?.value;
+    to = window.to?.value;
+  } catch (error) {
+    throw new UsageError(error instanceof Error ? error.message : String(error));
   }
   return { deviceId, limit, start, from, to, order };
 }

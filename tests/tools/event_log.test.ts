@@ -90,4 +90,11 @@ describe("librenms_event_log", () => {
     await expect(makeTool().execute("test", { from: "2026-05-17 02:00:00&limit=999" })).rejects.toThrow(/from must be/);
     expect(fake.requests).toHaveLength(0);
   });
+
+  it("rejects mixed and reversed boundaries before making a request", async () => {
+    fake = await startFakeLibreNms([]);
+    await expect(makeTool().execute("test", { from: "2026-05-17 03:00:00", to: "123" })).rejects.toThrow(/both be dates or both be integer ids/);
+    await expect(makeTool().execute("test", { from: "2026-05-17 04:00:00", to: "2026-05-17 03:00:00" })).rejects.toThrow(/from must not be after to/);
+    expect(fake.requests).toHaveLength(0);
+  });
 });
