@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Event and alert log tools and CLI commands accept `from`, `to`, `start` (rows to skip), and sort order, and report the total number of matching entries. Date boundaries use the LibreNMS server timezone; limits are bounded in tool schemas.
+- Added severity, alert rule ID, and timestamp order filters to `librenms_list_alerts` and `alerts list`. Order directions accept either case and are sent lowercase to LibreNMS.
 - Added read tools and CLI commands for device syslog and LibreNMS authentication logs, with optional syslog hostname scoping and limits bounded to 1-500.
 
 ### Fixed

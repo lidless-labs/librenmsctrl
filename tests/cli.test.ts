@@ -68,6 +68,25 @@ describe("parseArgs", () => {
       kind: "alerts-list",
       json: false,
       state: 1,
+      severity: undefined,
+      rule: undefined,
+      order: undefined,
+    });
+    expect(parseArgs(["alerts", "list", "--severity", "critical", "--rule", "49", "--order", "timestamp DESC"])).toEqual({
+      kind: "alerts-list",
+      json: false,
+      state: undefined,
+      severity: "critical",
+      rule: 49,
+      order: "timestamp desc",
+    });
+    expect(parseArgs(["alerts", "list", "--order", "timestamp asc"])).toMatchObject({
+      kind: "alerts-list",
+      order: "timestamp asc",
+    });
+    expect(parseArgs(["alerts", "list", "--order", "timestamp ASC"])).toMatchObject({
+      kind: "alerts-list",
+      order: "timestamp asc",
     });
     expect(parseArgs(["alerts", "get", "7"])).toEqual({
       kind: "alerts-get",
@@ -135,6 +154,10 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["ports", "get", "notanint"])).toThrow(UsageError);
     expect(() => parseArgs(["ports", "get", "0"])).toThrow(UsageError);
     expect(() => parseArgs(["alerts", "list", "--state", "9"])).toThrow(UsageError);
+    expect(() => parseArgs(["alerts", "list", "--severity", "urgent"])).toThrow(UsageError);
+    expect(() => parseArgs(["alerts", "list", "--rule", "1.5"])).toThrow(UsageError);
+    expect(() => parseArgs(["alerts", "list", "--rule", "0"])).toThrow(UsageError);
+    expect(() => parseArgs(["alerts", "list", "--order", "timestamp SIDEWAYS"])).toThrow(UsageError);
     expect(() => parseArgs(["ports", "health", "--metric", "bogus"])).toThrow(UsageError);
     expect(() => parseArgs(["events", "list", "--limit", "10001"])).toThrow(UsageError);
     expect(() => parseArgs(["events", "list", "--from", "x&limit=1"])).toThrow(UsageError);
@@ -167,6 +190,17 @@ describe("run", () => {
       "alerts", "history", "--limit", "20", "--start", "0", "--from", "100", "--to", "200", "--order", "ASC",
     ], alerts.deps)).toBe(0);
     expect(alertsClient.get).toHaveBeenCalledWith("/logs/alertlog?limit=20&start=0&from=100&to=200&sortorder=ASC");
+  });
+
+  it("uses the alert filters in the query string and returns usage exit code 2 for bad values", async () => {
+    const client = { get: vi.fn().mockResolvedValue({ alerts: [] }) };
+    const { deps } = capture(client);
+    expect(await run(["alerts", "list", "--severity", "warning", "--rule", "49", "--order", "timestamp ASC"], deps)).toBe(0);
+    expect(client.get).toHaveBeenCalledWith("/alerts?severity=warning&alert_rule=49&order=timestamp+asc");
+
+    client.get.mockClear();
+    expect(await run(["alerts", "list", "--severity", "urgent"], deps)).toBe(2);
+    expect(client.get).not.toHaveBeenCalled();
   });
 
   it("prints human status output and exits 0", async () => {
