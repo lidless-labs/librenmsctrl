@@ -68,7 +68,7 @@ librenmsctrl alerts list --severity critical --rule 49 --order "timestamp desc"
 librenmsctrl --json ports health --metric errors_in --limit 10
 ```
 
-The MCP adapter speaks stdio. A quick way to confirm it starts is to feed it an MCP `tools/list` request:
+The MCP adapter speaks stdio by default. A quick way to confirm it starts is to feed it an MCP `tools/list` request:
 
 ```bash
 export LIBRENMS_URL=https://librenms.example.local
@@ -77,6 +77,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | npx -y @solomonneas/libr
 ```
 
 You should get back a JSON listing of the 17 tools above. In normal use you point an MCP client at the same command instead.
+
+For Executor and other remote MCP clients, opt into Streamable HTTP with `LIBRENMS_MCP_TRANSPORT=http`. It binds to loopback on port `3000` by default and uses the shared kit's 1 MiB request body cap. Set `LIBRENMS_MCP_HTTP_TOKEN` to require a bearer token; a token is mandatory when binding to a non-loopback address. A non-loopback bind also requires explicit opt-in via `LIBRENMS_MCP_HTTP_HOST`. See [Streamable HTTP setup](docs/streamable-http.md) for the full environment and client configuration.
 
 ## Tools
 
@@ -154,7 +156,7 @@ Tool and CLI JSON results retain the raw rate fields and add `utilization_percen
 
 ### Starting the MCP server
 
-`librenmsctrl mcp` (or the back-compat `librenms-mcp` bin) starts the stdio MCP server. If a launcher referenced the file path `dist/mcp-server.js` directly, point it at `dist/mcp-bin.js` (or `dist/cli.js mcp`). Launchers that use the `librenms-mcp` bin name need no change.
+`librenmsctrl mcp` (or the back-compat `librenms-mcp` bin) starts the stdio MCP server unless `LIBRENMS_MCP_TRANSPORT=http` is set. If a launcher referenced the file path `dist/mcp-server.js` directly, point it at `dist/mcp-bin.js` (or `dist/cli.js mcp`). Launchers that use the `librenms-mcp` bin name need no change.
 
 ## MCP client config
 

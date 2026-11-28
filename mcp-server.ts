@@ -8,9 +8,10 @@ import { registerSecret, redact } from "./src/security.ts";
 import { validateToolArgs } from "./src/validate.ts";
 import * as toolFactories from "./src/tools/index.ts";
 import { toolFail } from "./src/tools/_util.ts";
+import { createStreamableHttpServer, runStreamableHttpServer, type StreamableHttpOptions, type StreamableHttpHandle } from "@lidless-labs/effect-operator-kit/streamable-http";
 
-export function createServer(): Server {
-  const cfg: LibreNmsConfig = resolveConfig(process.env);
+export function createServer(env: NodeJS.ProcessEnv = process.env): Server {
+  const cfg: LibreNmsConfig = resolveConfig(env);
   registerSecret(cfg.token);
 
   const getClient = () => new LibreNmsClient(cfg);
@@ -48,6 +49,14 @@ export function mcpErrorResult(error: unknown) {
 }
 
 export async function serve(): Promise<void> {
+  const mode = process.env.LIBRENMS_MCP_TRANSPORT ?? "stdio";
+  if (mode === "http") {
+    await runStreamableHttpServer(httpOptions(process.env));
+    return;
+  }
+  if (mode !== "stdio") {
+    throw new Error("LIBRENMS_MCP_TRANSPORT must be stdio or http");
+  }
   const server = createServer();
   const transport = new StdioServerTransport();
   // Strip the draft-07 `$schema` the MCP SDK stamps on tool schemas; Anthropic
@@ -65,4 +74,21 @@ export async function serve(): Promise<void> {
     return __send(message);
   };
   await server.connect(transport);
+}
+
+function httpOptions(env: NodeJS.ProcessEnv): StreamableHttpOptions {
+  const cfg = resolveConfig(env);
+  return {
+    name: "librenms-mcp",
+    envPrefix: "LIBRENMS_MCP_HTTP",
+    env,
+    defaultPort: 3000,
+    distinctFrom: [cfg.token],
+    createServer: () => createServer(env),
+  };
+}
+
+/** Start HTTP without installing process signal handlers, for integration tests and embedding. */
+export async function startHttpServer(env: NodeJS.ProcessEnv = process.env): Promise<StreamableHttpHandle> {
+  return createStreamableHttpServer(httpOptions(env));
 }

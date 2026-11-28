@@ -102,7 +102,7 @@ Commands:
   authlog list                 Recent LibreNMS authentication log entries
   rules list                   List alert rules
   rules get <id>               Fetch a single alert rule by id
-  mcp                          Start the MCP server over stdio
+  mcp                          Start the MCP server over stdio (default) or HTTP
   help                         Show this help
 
 Global options:
@@ -135,7 +135,11 @@ Environment:
   LIBRENMS_URL            Base URL of the LibreNMS instance (required)
   LIBRENMS_TOKEN          X-Auth-Token API token (required)
   LIBRENMS_TLS_INSECURE   Set truthy to skip TLS verification (self-signed hosts)
-  LIBRENMS_REQUEST_TIMEOUT_MS  Per-request HTTP timeout in ms (default 30000, min 1000)`;
+  LIBRENMS_REQUEST_TIMEOUT_MS  Per-request HTTP timeout in ms (default 30000, min 1000)
+  LIBRENMS_MCP_TRANSPORT  stdio (default) or http
+  LIBRENMS_MCP_HTTP_HOST  HTTP bind host (default loopback)
+  LIBRENMS_MCP_HTTP_PORT  HTTP port (default 3000)
+  LIBRENMS_MCP_HTTP_TOKEN Bearer token; required for non-loopback binds`;
 
 function takeFlag(args: string[], name: string): boolean {
   const i = args.indexOf(name);
