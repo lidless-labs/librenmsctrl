@@ -31,9 +31,9 @@ describe("alert rule tools", () => {
     expect(JSON.parse(result.content[0]!.text)).toEqual({ rule: null });
   });
 
-  it("surfaces a clear client error for an unknown rule", async () => {
-    fake = await startFakeLibreNms([{ method: "GET", path: "/api/v0/rules/404", status: 404, body: { status: "error", message: "Alert rule not found" } }]);
-    await expect(createLibrenmsGetAlertRuleTool(makeClient).execute("test", { id: 404 })).rejects.toThrow("LibreNMS 404: Alert rule not found");
+  it("surfaces a clear client error for an API failure status", async () => {
+    fake = await startFakeLibreNms([{ method: "GET", path: "/api/v0/rules/7", status: 500, body: { status: "error", message: "Internal server error" } }]);
+    await expect(createLibrenmsGetAlertRuleTool(makeClient).execute("test", { id: 7 })).rejects.toThrow("LibreNMS unreachable: HTTP 500");
   });
 
   it("rejects invalid ids before creating a client or making a request", async () => {

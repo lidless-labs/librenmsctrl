@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Event and alert log tools and CLI commands accept `from`, `to`, `start` (rows to skip), and sort order, and report the total number of matching entries. Date boundaries use the LibreNMS server timezone; limits are bounded in tool schemas.
+- Added severity, alert rule ID, and timestamp order filters to `librenms_list_alerts` and `alerts list`. Order directions accept either case and are sent lowercase to LibreNMS.
 - Added read tools and CLI commands for device syslog and LibreNMS authentication logs, with optional syslog hostname scoping and limits bounded to 1-500.
 - Added read-only `librenms_list_alert_rules` and `librenms_get_alert_rule` tools, plus `rules list` and `rules get <id>` CLI commands.
 
@@ -16,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Bumped `@lidless-labs/effect-operator-kit` to `1505318b2625fc273c51018389e2c61677e073d7`. Tool results, including error results, are now capped at 90,000 UTF-8 bytes. An oversize result is cut with a `[truncated: output was N bytes, limit is M bytes ...]` marker and carries `structuredContent: { truncated: true, ... }`. Results under the cap keep the existing content-only, 2-space JSON shape.
-- `tools/list` now carries tool annotations. The 12 reads declare `readOnlyHint: true`; the 3 confirm-gated writes (`librenms_ack_alert`, `librenms_set_maintenance`, `librenms_unmute_alert`) declare `destructiveHint: true`. `buildAllTools` throws at startup if a tool has no entry in `src/tools/annotations.ts`.
+- `tools/list` now carries tool annotations. The 14 reads declare `readOnlyHint: true`; the 3 confirm-gated writes (`librenms_ack_alert`, `librenms_set_maintenance`, `librenms_unmute_alert`) declare `destructiveHint: true`. `buildAllTools` throws at startup if a tool has no entry in `src/tools/annotations.ts`.
 - `mcp-server.ts` and the plugin entry now register from one `buildAllTools()` list.
 
 ## [0.2.2] - 2026-10-19

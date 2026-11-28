@@ -95,3 +95,32 @@ export function safeInt(
   }
   return n;
 }
+
+export type LogBoundary = { kind: "date"; value: string } | { kind: "id"; value: string };
+
+/** Parse a LibreNMS log boundary once and reject values unsafe for a query. */
+export function safeLogBoundary(value: unknown, label: string): LogBoundary {
+  if (typeof value !== "string") throw new Error(`${label} must be a date/time or positive integer id`);
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) {
+    const parsed = new Date(`${value.replace(" ", "T")}Z`);
+    if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 19).replace("T", " ") === value) {
+      return { kind: "date", value };
+    }
+  }
+  if (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))) return { kind: "id", value };
+  throw new Error(`${label} must be YYYY-MM-DD HH:MM:SS or a positive integer id`);
+}
+
+/** Validate a pair using the parsed kind and ordered values. */
+export function safeLogWindow(from?: unknown, to?: unknown): { from?: LogBoundary; to?: LogBoundary } {
+  const parsedFrom = from === undefined ? undefined : safeLogBoundary(from, "from");
+  const parsedTo = to === undefined ? undefined : safeLogBoundary(to, "to");
+  if (parsedFrom && parsedTo) {
+    if (parsedFrom.kind !== parsedTo.kind) throw new Error("from and to must both be dates or both be integer ids");
+    const reversed = parsedFrom.kind === "id"
+      ? Number(parsedFrom.value) > Number(parsedTo.value)
+      : parsedFrom.value > parsedTo.value;
+    if (reversed) throw new Error("from must not be after to");
+  }
+  return { from: parsedFrom, to: parsedTo };
+}

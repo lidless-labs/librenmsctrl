@@ -7,6 +7,7 @@ import { redact } from "./security.ts";
 import { ValidationError } from "./validate.ts";
 import { serve } from "../mcp-server.ts";
 import { PORT_HEALTH_COLUMNS, rankPortHealth, type HealthMetric } from "./port-health.ts";
+import { safeLogWindow } from "./tools/_util.ts";
 
 export const VERSION = "0.2.2";
 
@@ -52,6 +53,8 @@ export class UsageError extends Error {}
 
 type DeviceType = "all" | "up" | "down" | "ignored" | "disabled";
 type AlertState = 0 | 1 | 2;
+type AlertSeverity = "ok" | "warning" | "critical";
+type AlertOrder = "timestamp desc" | "timestamp asc";
 
 export type Parsed =
   | { kind: "help" }
@@ -63,10 +66,17 @@ export type Parsed =
   | { kind: "ports-list"; json: boolean; hostname: string }
   | { kind: "ports-get"; json: boolean; portId: number }
   | { kind: "ports-health"; json: boolean; metric: HealthMetric; limit: number }
-  | { kind: "alerts-list"; json: boolean; state: AlertState | undefined }
+  | {
+      kind: "alerts-list";
+      json: boolean;
+      state: AlertState | undefined;
+      severity: AlertSeverity | undefined;
+      rule: number | undefined;
+      order: AlertOrder | undefined;
+    }
   | { kind: "alerts-get"; json: boolean; id: number }
-  | { kind: "alerts-history"; json: boolean; deviceId: number | undefined; limit: number }
-  | { kind: "events-list"; json: boolean; deviceId: number | undefined; limit: number }
+  | { kind: "alerts-history"; json: boolean; deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined }
+  | { kind: "events-list"; json: boolean; deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined }
   | { kind: "syslog-list"; json: boolean; hostname: string | undefined; limit: number }
   | { kind: "authlog-list"; json: boolean; limit: number }
   | { kind: "rules-list"; json: boolean }
@@ -107,13 +117,19 @@ Command options:
                 Rates are per second; utilization = (in + out octets/s) * 8 / speed * 100.
                 Missing/invalid metric inputs sort last; zero speed has no utilization.
   alerts list   --state <s>    0=ok | 1=active | 2=ack
+                --severity <s> ok | warning | critical
+                --rule <id>    Alert rule ID (integer >= 1)
+                --order <o>    timestamp desc | timestamp asc (case-insensitive)
   alerts history --device-id <n>  Scope to a device id
-                 --limit <n>      Max entries (default 25)
-  events list   --device-id <n>   Scope to a device id
-                --limit <n>       Max entries (default 25)
+                 --limit <n>      Max entries (default 25, max 10000)
+                 --from <time|id> --to <time|id>  Filter window (dates use server timezone)
+                 --start <n>      Rows to skip (default 0)
+                 --order <ASC|DESC>  Sort order
+  events list    (same options as alerts history)
   syslog list   --hostname <h>    Scope to a device hostname or numeric device id string
                 --limit <n>       Max entries, 1-500 (default 25)
   authlog list  --limit <n>       Max entries, 1-500 (default 25)
+  rules get <id>                 Integer id >= 1
 
 Environment:
   LIBRENMS_URL            Base URL of the LibreNMS instance (required)
@@ -224,15 +240,28 @@ function parseAlerts(args: string[], json: boolean): Parsed {
   const sub = args.shift();
   if (sub === "list") {
     let state: AlertState | undefined;
+    let severity: AlertSeverity | undefined;
+    let rule: number | undefined;
+    let order: AlertOrder | undefined;
     while (args.length) {
       const a = args.shift() as string;
       if (a === "--state") {
         state = requireInt(args.shift(), "--state", 0, 2) as AlertState;
+      } else if (a === "--severity") {
+        severity = requireEnum(args.shift(), ["ok", "warning", "critical"] as const, "--severity");
+      } else if (a === "--rule") {
+        rule = requireInt(args.shift(), "--rule", 1, Number.MAX_SAFE_INTEGER);
+      } else if (a === "--order") {
+        order = requireEnum(
+          requireValue(args.shift(), "--order").toLowerCase(),
+          ["timestamp desc", "timestamp asc"] as const,
+          "--order",
+        );
       } else {
         throw new UsageError(a.startsWith("--") ? `Unknown option: ${a}` : `Unexpected argument: ${a}`);
       }
     }
-    return { kind: "alerts-list", json, state };
+    return { kind: "alerts-list", json, state, severity, rule, order };
   }
   if (sub === "get") {
     const id = requirePositionalInt(args, "id", 1);
@@ -240,8 +269,8 @@ function parseAlerts(args: string[], json: boolean): Parsed {
     return { kind: "alerts-get", json, id };
   }
   if (sub === "history") {
-    const { deviceId, limit } = parseLogOptions(args);
-    return { kind: "alerts-history", json, deviceId, limit };
+    const options = parseLogOptions(args);
+    return { kind: "alerts-history", json, ...options };
   }
   throw new UsageError(`Unknown alerts subcommand: ${sub ?? "(none)"} (expected list|get|history)`);
 }
@@ -249,8 +278,8 @@ function parseAlerts(args: string[], json: boolean): Parsed {
 function parseEvents(args: string[], json: boolean): Parsed {
   const sub = args.shift();
   if (sub === "list") {
-    const { deviceId, limit } = parseLogOptions(args);
-    return { kind: "events-list", json, deviceId, limit };
+    const options = parseLogOptions(args);
+    return { kind: "events-list", json, ...options };
   }
   throw new UsageError(`Unknown events subcommand: ${sub ?? "(none)"} (expected list)`);
 }
@@ -303,20 +332,39 @@ function parseRules(args: string[], json: boolean): Parsed {
   throw new UsageError(`Unknown rules subcommand: ${sub ?? "(none)"} (expected list|get)`);
 }
 
-function parseLogOptions(args: string[]): { deviceId: number | undefined; limit: number } {
+function parseLogOptions(args: string[]): { deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined } {
   let deviceId: number | undefined;
   let limit = 25;
+  let start: number | undefined;
+  let from: string | undefined;
+  let to: string | undefined;
+  let order: "ASC" | "DESC" | undefined;
   while (args.length) {
     const a = args.shift() as string;
     if (a === "--device-id") {
       deviceId = requireInt(args.shift(), "--device-id", 1, Number.MAX_SAFE_INTEGER);
     } else if (a === "--limit") {
       limit = requireInt(args.shift(), "--limit", 1, 10000);
+    } else if (a === "--start") {
+      start = requireInt(args.shift(), "--start", 0, Number.MAX_SAFE_INTEGER);
+    } else if (a === "--from") {
+      from = requireValue(args.shift(), a);
+    } else if (a === "--to") {
+      to = requireValue(args.shift(), a);
+    } else if (a === "--order") {
+      order = requireEnum(args.shift(), ["ASC", "DESC"] as const, "--order");
     } else {
       throw new UsageError(a.startsWith("--") ? `Unknown option: ${a}` : `Unexpected argument: ${a}`);
     }
   }
-  return { deviceId, limit };
+  try {
+    const window = safeLogWindow(from, to);
+    from = window.from?.value;
+    to = window.to?.value;
+  } catch (error) {
+    throw new UsageError(error instanceof Error ? error.message : String(error));
+  }
+  return { deviceId, limit, start, from, to, order };
 }
 
 export function parseArgs(argv: string[]): Parsed {
@@ -451,6 +499,24 @@ function renderAlert(alert: Row | null): string {
   return lines.join("\n");
 }
 
+function renderAlertRules(rules: Row[]): string {
+  if (!rules.length) return "No alert rules.";
+  const lines = [`${rules.length} alert rule(s):`];
+  for (const rule of rules) {
+    lines.push(`  [${asStr(rule.id)}] ${asStr(rule.name)}  sev=${asStr(rule.severity)} disabled=${asStr(rule.disabled)}  ${asStr(rule.rule)}`);
+  }
+  return lines.join("\n");
+}
+
+function renderAlertRule(rule: Row | null): string {
+  if (!rule) return "Alert rule not found.";
+  const lines = [`Alert rule ${asStr(rule.name)} [${asStr(rule.id)}]`];
+  for (const key of ["rule", "severity", "disabled", "device_id", "notes", "proc", "default_operation_step_duration_seconds", "alert_operation_id"]) {
+    if (rule[key] !== undefined) lines.push(`  ${key}: ${asStr(rule[key])}`);
+  }
+  return lines.join("\n");
+}
+
 function renderLogs(label: string, logs: Row[]): string {
   if (!logs.length) return `No ${label} entries.`;
   const lines = [`${logs.length} ${label} entr${logs.length === 1 ? "y" : "ies"}:`];
@@ -567,8 +633,13 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         return 0;
       }
       case "alerts-list": {
-        const path =
-          parsed.state !== undefined ? `/alerts?state=${encodeURIComponent(parsed.state)}` : "/alerts";
+        const query = new URLSearchParams();
+        if (parsed.state !== undefined) query.set("state", String(parsed.state));
+        if (parsed.severity !== undefined) query.set("severity", parsed.severity);
+        if (parsed.rule !== undefined) query.set("alert_rule", String(parsed.rule));
+        if (parsed.order !== undefined) query.set("order", parsed.order.toLowerCase());
+        const search = query.toString();
+        const path = search ? `/alerts?${search}` : "/alerts";
         const r = await client.get<{ alerts?: Row[] }>(path);
         const alerts = r.alerts ?? [];
         emit(parsed.json ? JSON.stringify({ alerts }, null, 2) : renderAlerts(alerts));
@@ -581,23 +652,17 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         return alert ? 0 : 1;
       }
       case "alerts-history": {
-        const path =
-          parsed.deviceId !== undefined
-            ? `/logs/alertlog/${encodeURIComponent(parsed.deviceId)}?limit=${encodeURIComponent(parsed.limit)}`
-            : `/logs/alertlog?limit=${encodeURIComponent(parsed.limit)}`;
-        const r = await client.get<{ logs?: Row[] }>(path);
+        const path = logPath("alertlog", parsed);
+        const r = await client.get<{ logs?: Row[]; total?: number }>(path);
         const logs = r.logs ?? [];
-        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderLogs("alert-log", logs));
+        emit(parsed.json ? JSON.stringify({ count: logs.length, total: r.total, logs }, null, 2) : renderLogs("alert-log", logs));
         return 0;
       }
       case "events-list": {
-        const path =
-          parsed.deviceId !== undefined
-            ? `/logs/eventlog/${encodeURIComponent(parsed.deviceId)}?limit=${encodeURIComponent(parsed.limit)}`
-            : `/logs/eventlog?limit=${encodeURIComponent(parsed.limit)}`;
-        const r = await client.get<{ logs?: Row[] }>(path);
+        const path = logPath("eventlog", parsed);
+        const r = await client.get<{ logs?: Row[]; total?: number }>(path);
         const logs = r.logs ?? [];
-        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderLogs("event-log", logs));
+        emit(parsed.json ? JSON.stringify({ count: logs.length, total: r.total, logs }, null, 2) : renderLogs("event-log", logs));
         return 0;
       }
       case "syslog-list": {
@@ -621,13 +686,13 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         const r = await client.get<{ count?: number; rules?: Row[] }>("/rules");
         const rules = r.rules ?? [];
         const result = { count: r.count ?? rules.length, rules };
-        emit(parsed.json ? JSON.stringify(result, null, 2) : `${result.count} alert rule(s):\n${JSON.stringify(rules, null, 2)}`);
+        emit(parsed.json ? JSON.stringify(result, null, 2) : renderAlertRules(rules));
         return 0;
       }
       case "rules-get": {
         const r = await client.get<{ rules?: Row[] }>(`/rules/${encodeURIComponent(parsed.id)}`);
         const rule = r.rules?.[0] ?? null;
-        emit(JSON.stringify({ rule }, null, 2));
+        emit(parsed.json ? JSON.stringify({ rule }, null, 2) : renderAlertRule(rule));
         return rule ? 0 : 1;
       }
     }
@@ -642,6 +707,20 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
     return 1;
   }
   return 0;
+}
+
+function logPath(
+  endpoint: "eventlog" | "alertlog",
+  options: { deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined },
+): string {
+  const params = new URLSearchParams();
+  params.set("limit", String(options.limit));
+  if (options.start !== undefined) params.set("start", String(options.start));
+  if (options.from !== undefined) params.set("from", options.from);
+  if (options.to !== undefined) params.set("to", options.to);
+  if (options.order !== undefined) params.set("sortorder", options.order);
+  const base = `/logs/${endpoint}${options.deviceId !== undefined ? `/${encodeURIComponent(options.deviceId)}` : ""}`;
+  return `${base}?${params.toString()}`;
 }
 
 // True when this module is the process entrypoint. process.argv[1] is often a

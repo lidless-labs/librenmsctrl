@@ -68,6 +68,25 @@ describe("parseArgs", () => {
       kind: "alerts-list",
       json: false,
       state: 1,
+      severity: undefined,
+      rule: undefined,
+      order: undefined,
+    });
+    expect(parseArgs(["alerts", "list", "--severity", "critical", "--rule", "49", "--order", "timestamp DESC"])).toEqual({
+      kind: "alerts-list",
+      json: false,
+      state: undefined,
+      severity: "critical",
+      rule: 49,
+      order: "timestamp desc",
+    });
+    expect(parseArgs(["alerts", "list", "--order", "timestamp asc"])).toMatchObject({
+      kind: "alerts-list",
+      order: "timestamp asc",
+    });
+    expect(parseArgs(["alerts", "list", "--order", "timestamp ASC"])).toMatchObject({
+      kind: "alerts-list",
+      order: "timestamp asc",
     });
     expect(parseArgs(["alerts", "get", "7"])).toEqual({
       kind: "alerts-get",
@@ -79,6 +98,10 @@ describe("parseArgs", () => {
       json: false,
       deviceId: 3,
       limit: 10,
+      start: undefined,
+      from: undefined,
+      to: undefined,
+      order: undefined,
     });
   });
 
@@ -88,7 +111,19 @@ describe("parseArgs", () => {
       json: false,
       deviceId: undefined,
       limit: 50,
+      start: undefined,
+      from: undefined,
+      to: undefined,
+      order: undefined,
     });
+  });
+
+  it("routes the log window and paging flags", () => {
+    const options = { json: false, deviceId: 4, limit: 50, start: 2, from: "123", to: "456", order: "DESC" };
+    expect(parseArgs(["alerts", "history", "--device-id", "4", "--limit", "50", "--start", "2", "--from", "123", "--to", "456", "--order", "DESC"]))
+      .toEqual({ kind: "alerts-history", ...options });
+    expect(parseArgs(["events", "list", "--device-id", "4", "--limit", "50", "--start", "2", "--from", "123", "--to", "456", "--order", "DESC"]))
+      .toEqual({ kind: "events-list", ...options });
   });
 
   it("routes syslog and authlog list with their supported options", () => {
@@ -125,7 +160,15 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["ports", "get", "notanint"])).toThrow(UsageError);
     expect(() => parseArgs(["ports", "get", "0"])).toThrow(UsageError);
     expect(() => parseArgs(["alerts", "list", "--state", "9"])).toThrow(UsageError);
+    expect(() => parseArgs(["alerts", "list", "--severity", "urgent"])).toThrow(UsageError);
+    expect(() => parseArgs(["alerts", "list", "--rule", "1.5"])).toThrow(UsageError);
+    expect(() => parseArgs(["alerts", "list", "--rule", "0"])).toThrow(UsageError);
+    expect(() => parseArgs(["alerts", "list", "--order", "timestamp SIDEWAYS"])).toThrow(UsageError);
     expect(() => parseArgs(["ports", "health", "--metric", "bogus"])).toThrow(UsageError);
+    expect(() => parseArgs(["events", "list", "--limit", "10001"])).toThrow(UsageError);
+    expect(() => parseArgs(["events", "list", "--from", "x&limit=1"])).toThrow(UsageError);
+    expect(() => parseArgs(["events", "list", "--from", "123", "--to", "2026-05-17 03:00:00"])).toThrow(UsageError);
+    expect(() => parseArgs(["events", "list", "--from", "456", "--to", "123"])).toThrow(UsageError);
     expect(() => parseArgs(["devices", "list", "extra"])).toThrow(UsageError);
     expect(() => parseArgs(["status", "--bogus"])).toThrow(UsageError);
     expect(() => parseArgs(["syslog", "list", "--hostname"])).toThrow(UsageError);
@@ -138,6 +181,34 @@ describe("parseArgs", () => {
 });
 
 describe("run", () => {
+  it("passes the exact time-window and row-offset query for both log commands", async () => {
+    const eventsClient = { get: vi.fn().mockResolvedValue({ logs: [], total: 0 }) };
+    const events = capture(eventsClient);
+    expect(await run([
+      "events", "list", "--device-id", "7", "--limit", "10000", "--start", "25",
+      "--from", "2026-05-17 02:00:00", "--to", "2026-05-17 03:00:00", "--order", "DESC",
+    ], events.deps)).toBe(0);
+    expect(eventsClient.get).toHaveBeenCalledWith("/logs/eventlog/7?limit=10000&start=25&from=2026-05-17+02%3A00%3A00&to=2026-05-17+03%3A00%3A00&sortorder=DESC");
+
+    const alertsClient = { get: vi.fn().mockResolvedValue({ logs: [], total: 0 }) };
+    const alerts = capture(alertsClient);
+    expect(await run([
+      "alerts", "history", "--limit", "20", "--start", "0", "--from", "100", "--to", "200", "--order", "ASC",
+    ], alerts.deps)).toBe(0);
+    expect(alertsClient.get).toHaveBeenCalledWith("/logs/alertlog?limit=20&start=0&from=100&to=200&sortorder=ASC");
+  });
+
+  it("uses the alert filters in the query string and returns usage exit code 2 for bad values", async () => {
+    const client = { get: vi.fn().mockResolvedValue({ alerts: [] }) };
+    const { deps } = capture(client);
+    expect(await run(["alerts", "list", "--severity", "warning", "--rule", "49", "--order", "timestamp ASC"], deps)).toBe(0);
+    expect(client.get).toHaveBeenCalledWith("/alerts?severity=warning&alert_rule=49&order=timestamp+asc");
+
+    client.get.mockClear();
+    expect(await run(["alerts", "list", "--severity", "urgent"], deps)).toBe(2);
+    expect(client.get).not.toHaveBeenCalled();
+  });
+
   it("prints human status output and exits 0", async () => {
     const client = {
       get: vi.fn().mockResolvedValue({
@@ -183,6 +254,21 @@ describe("run", () => {
     expect(await run(["rules", "get", "7", "--json"], get.deps)).toBe(0);
     expect(getClient.get).toHaveBeenCalledWith("/rules/7");
     expect(JSON.parse(get.out.join("\n"))).toMatchObject({ rule: { id: "7", severity: "critical" } });
+  });
+
+  it("renders alert rules as human-readable text without --json", async () => {
+    const listClient = { get: vi.fn().mockResolvedValue({ count: 1, rules: [{ id: "7", name: "Device down", severity: "critical", disabled: 0, rule: "devices.status = 0" }] }) };
+    const list = capture(listClient);
+    expect(await run(["rules", "list"], list.deps)).toBe(0);
+    expect(list.out.join("\n")).toContain("[7] Device down  sev=critical disabled=0  devices.status = 0");
+    expect(list.out.join("\n").startsWith("{")).toBe(false);
+
+    const getClient = { get: vi.fn().mockResolvedValue({ rules: [{ id: "7", name: "Device down", severity: "critical", disabled: 0, rule: "devices.status = 0" }] }) };
+    const get = capture(getClient);
+    expect(await run(["rules", "get", "7"], get.deps)).toBe(0);
+    expect(get.out.join("\n")).toContain("Alert rule Device down [7]");
+    expect(get.out.join("\n")).toContain("  severity: critical");
+    expect(get.out.join("\n").startsWith("{")).toBe(false);
   });
 
   it("emits labeled JSON with --json", async () => {
