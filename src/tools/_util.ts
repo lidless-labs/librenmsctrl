@@ -95,3 +95,14 @@ export function safeInt(
   }
   return n;
 }
+
+/** Validate LibreNMS log boundaries before they are encoded into a request. */
+export function safeLogBoundary(value: unknown, label: string): string {
+  if (typeof value !== "string") throw new Error(`${label} must be a date/time or positive event id`);
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) {
+    const parsed = new Date(`${value.replace(" ", "T")}Z`);
+    if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 19).replace("T", " ") === value) return value;
+  }
+  if (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))) return value;
+  throw new Error(`${label} must be YYYY-MM-DD HH:MM:SS or a positive integer id`);
+}

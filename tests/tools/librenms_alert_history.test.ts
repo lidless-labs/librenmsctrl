@@ -63,4 +63,17 @@ describe("librenms_alert_history", () => {
     expect(payload.logs[0].device_id).toBe(7);
     expect(fake!.requests[0].path).toBe("/api/v0/logs/alertlog/7?limit=5");
   });
+
+  it("uses from, to, start and sortorder on a filtered request", async () => {
+    fake = await startFakeLibreNms([{
+      method: "GET",
+      path: "/api/v0/logs/alertlog/7?limit=5&start=0&from=123&to=2026-05-17+03%3A00%3A00&sortorder=ASC",
+      status: 200,
+      body: { status: "ok", total: 9, logs: [{ id: 9, device_id: 7 }] },
+    }]);
+    const tool = createLibrenmsAlertHistoryTool(() => new LibreNmsClient({ url: fake!.baseUrl, token: "t", tlsInsecure: false }));
+    const r = await tool.execute("test-id", { device_id: 7, limit: 5, start: 0, from: "123", to: "2026-05-17 03:00:00", sortorder: "ASC" });
+    expect(fake.requests[0].path).toBe("/api/v0/logs/alertlog/7?limit=5&start=0&from=123&to=2026-05-17+03%3A00%3A00&sortorder=ASC");
+    expect(JSON.parse(r.content[0].text)).toMatchObject({ count: 1, total: 9 });
+  });
 });

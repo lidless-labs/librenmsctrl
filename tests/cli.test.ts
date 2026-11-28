@@ -79,6 +79,10 @@ describe("parseArgs", () => {
       json: false,
       deviceId: 3,
       limit: 10,
+      start: undefined,
+      from: undefined,
+      to: undefined,
+      order: undefined,
     });
   });
 
@@ -88,7 +92,19 @@ describe("parseArgs", () => {
       json: false,
       deviceId: undefined,
       limit: 50,
+      start: undefined,
+      from: undefined,
+      to: undefined,
+      order: undefined,
     });
+  });
+
+  it("routes the log window and paging flags", () => {
+    const options = { json: false, deviceId: 4, limit: 50, start: 2, from: "2026-05-17 02:00:00", to: "123", order: "DESC" };
+    expect(parseArgs(["alerts", "history", "--device-id", "4", "--limit", "50", "--start", "2", "--from", "2026-05-17 02:00:00", "--to", "123", "--order", "DESC"]))
+      .toEqual({ kind: "alerts-history", ...options });
+    expect(parseArgs(["events", "list", "--device-id", "4", "--limit", "50", "--start", "2", "--from", "2026-05-17 02:00:00", "--to", "123", "--order", "DESC"]))
+      .toEqual({ kind: "events-list", ...options });
   });
 
   it("routes help and version", () => {
@@ -108,6 +124,8 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["ports", "get", "0"])).toThrow(UsageError);
     expect(() => parseArgs(["alerts", "list", "--state", "9"])).toThrow(UsageError);
     expect(() => parseArgs(["ports", "health", "--metric", "bogus"])).toThrow(UsageError);
+    expect(() => parseArgs(["events", "list", "--limit", "501"])).toThrow(UsageError);
+    expect(() => parseArgs(["events", "list", "--from", "x&limit=1"])).toThrow(UsageError);
     expect(() => parseArgs(["devices", "list", "extra"])).toThrow(UsageError);
     expect(() => parseArgs(["status", "--bogus"])).toThrow(UsageError);
   });
