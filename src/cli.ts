@@ -298,11 +298,6 @@ function asStr(v: unknown): string {
   return String(v);
 }
 
-function num(v: unknown): number {
-  const n = typeof v === "number" ? v : Number(v);
-  return Number.isFinite(n) ? n : 0;
-}
-
 function renderSystem(system: Row): string {
   const lines = ["LibreNMS system:"];
   const keys: Array<[string, string]> = [
