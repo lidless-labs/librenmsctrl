@@ -107,7 +107,7 @@ Command options:
                  --limit <n>      Max entries (default 25)
   events list   --device-id <n>   Scope to a device id
                 --limit <n>       Max entries (default 25)
-  syslog list   --hostname <h>    Scope to a device hostname or id
+  syslog list   --hostname <h>    Scope to a device hostname or numeric device id string
                 --limit <n>       Max entries, 1-500 (default 25)
   authlog list  --limit <n>       Max entries, 1-500 (default 25)
 
@@ -259,7 +259,8 @@ function parseSyslog(args: string[], json: boolean): Parsed {
   while (args.length) {
     const a = args.shift() as string;
     if (a === "--hostname") {
-      hostname = requireValue(args.shift(), "--hostname");
+      hostname = requireValue(args.shift(), "--hostname").trim();
+      if (!hostname) throw new UsageError("--hostname must not be empty");
     } else if (a === "--limit") {
       limit = requireInt(args.shift(), "--limit", 1, 500);
     } else {
@@ -442,6 +443,28 @@ function renderLogs(label: string, logs: Row[]): string {
   return lines.join("\n");
 }
 
+function renderSyslog(logs: Row[]): string {
+  if (!logs.length) return "No syslog entries.";
+  const lines = [`${logs.length} syslog entr${logs.length === 1 ? "y" : "ies"}:`];
+  for (const log of logs) {
+    const timestamp = asStr(log.datetime ?? log.timestamp ?? log.time_logged);
+    const device = asStr(log.hostname ?? log.device_id);
+    lines.push(`  ${timestamp}  ${device}  ${asStr(log.program)}  ${asStr(log.msg)}`);
+  }
+  return lines.join("\n");
+}
+
+function renderAuthlog(logs: Row[]): string {
+  if (!logs.length) return "No authlog entries.";
+  const lines = [`${logs.length} authlog entr${logs.length === 1 ? "y" : "ies"}:`];
+  for (const log of logs) {
+    const username = asStr(log.user);
+    const address = asStr(log.address);
+    lines.push(`  ${asStr(log.datetime)}  ${username}@${address}  ${asStr(log.result)}`);
+  }
+  return lines.join("\n");
+}
+
 export interface CliDeps {
   out: (s: string) => void;
   err: (s: string) => void;
@@ -562,15 +585,16 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
           parsed.hostname !== undefined
             ? `/logs/syslog/${encodeURIComponent(parsed.hostname)}?limit=${encodeURIComponent(parsed.limit)}`
             : `/logs/syslog?limit=${encodeURIComponent(parsed.limit)}`;
-        const r = await client.get<{ logs?: Row[] }>(path);
+        const sortedPath = `${path}&sortorder=DESC`;
+        const r = await client.get<{ logs?: Row[] }>(sortedPath);
         const logs = r.logs ?? [];
-        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderLogs("syslog", logs));
+        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderSyslog(logs));
         return 0;
       }
       case "authlog-list": {
-        const r = await client.get<{ logs?: Row[] }>(`/logs/authlog?limit=${encodeURIComponent(parsed.limit)}`);
+        const r = await client.get<{ logs?: Row[] }>(`/logs/authlog?limit=${encodeURIComponent(parsed.limit)}&sortorder=DESC`);
         const logs = r.logs ?? [];
-        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderLogs("auth-log", logs));
+        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderAuthlog(logs));
         return 0;
       }
     }

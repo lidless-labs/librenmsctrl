@@ -24,7 +24,7 @@ export function createLibrenmsAuthlogTool(getClient: ClientFactory) {
       const r = await client.get<{
         status: string;
         logs: Array<Record<string, unknown>>;
-      }>(`/logs/authlog?limit=${encodeURIComponent(limit)}`);
+      }>(`/logs/authlog?limit=${encodeURIComponent(limit)}&sortorder=DESC`);
       return jsonToolResult({
         count: r.logs?.length ?? 0,
         logs: r.logs ?? [],
