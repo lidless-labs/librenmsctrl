@@ -91,6 +91,15 @@ describe("parseArgs", () => {
     });
   });
 
+  it("routes syslog and authlog list with their supported options", () => {
+    expect(parseArgs(["syslog", "list", "--hostname", "sw1", "--limit", "500"])).toEqual({
+      kind: "syslog-list", json: false, hostname: "sw1", limit: 500,
+    });
+    expect(parseArgs(["authlog", "list", "--limit", "1", "--json"])).toEqual({
+      kind: "authlog-list", json: true, limit: 1,
+    });
+  });
+
   it("routes help and version", () => {
     expect(parseArgs([])).toEqual({ kind: "help" });
     expect(parseArgs(["help"])).toEqual({ kind: "help" });
@@ -110,6 +119,10 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["ports", "health", "--metric", "bogus"])).toThrow(UsageError);
     expect(() => parseArgs(["devices", "list", "extra"])).toThrow(UsageError);
     expect(() => parseArgs(["status", "--bogus"])).toThrow(UsageError);
+    expect(() => parseArgs(["syslog", "list", "--hostname"])).toThrow(UsageError);
+    expect(() => parseArgs(["syslog", "list", "--limit", "501"])).toThrow(UsageError);
+    expect(() => parseArgs(["authlog", "list", "--limit", "0"])).toThrow(UsageError);
+    expect(() => parseArgs(["authlog", "list", "--hostname", "sw1"])).toThrow(UsageError);
   });
 });
 
@@ -127,6 +140,19 @@ describe("run", () => {
     expect(client.get).toHaveBeenCalledWith("/system");
     const text = out.join("\n");
     expect(text).toContain("24.1.0");
+  });
+
+  it("calls syslog and authlog endpoints and returns count/logs JSON", async () => {
+    const client = { get: vi.fn().mockResolvedValue({ logs: [{ message: "logged in" }] }) };
+    const syslog = capture(client);
+    expect(await run(["syslog", "list", "--hostname", "sw/1?x=2", "--limit", "10", "--json"], syslog.deps)).toBe(0);
+    expect(client.get).toHaveBeenLastCalledWith(`/logs/syslog/${encodeURIComponent("sw/1?x=2")}?limit=10`);
+    expect(JSON.parse(syslog.out.join("\n"))).toMatchObject({ count: 1, logs: [{ message: "logged in" }] });
+
+    const authlog = capture(client);
+    expect(await run(["authlog", "list", "--limit", "5"], authlog.deps)).toBe(0);
+    expect(client.get).toHaveBeenLastCalledWith("/logs/authlog?limit=5");
+    expect(authlog.out.join("\n")).toContain("auth-log entry");
   });
 
   it("emits labeled JSON with --json", async () => {

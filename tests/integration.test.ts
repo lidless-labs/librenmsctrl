@@ -10,7 +10,7 @@ afterEach(async () => {
 });
 
 describe("integration", () => {
-  it("all 13 tools register with unique names matching ^librenms_", () => {
+  it("all 15 tools register with unique names matching ^librenms_", () => {
     const dummy = () =>
       new LibreNmsClient({ url: "http://x", token: "t", tlsInsecure: false });
     const created = [
@@ -26,11 +26,13 @@ describe("integration", () => {
       toolFactories.createLibrenmsSetMaintenanceTool(dummy),
       toolFactories.createLibrenmsGetPortTool(dummy),
       toolFactories.createLibrenmsEventLogTool(dummy),
+      toolFactories.createLibrenmsSyslogTool(dummy),
+      toolFactories.createLibrenmsAuthlogTool(dummy),
       toolFactories.createLibrenmsUnmuteAlertTool(dummy),
     ];
-    expect(created).toHaveLength(13);
+    expect(created).toHaveLength(15);
     const names = created.map((t) => t.name);
-    expect(new Set(names).size).toBe(13);
+    expect(new Set(names).size).toBe(15);
     for (const n of names) expect(n).toMatch(/^librenms_/);
   });
 
