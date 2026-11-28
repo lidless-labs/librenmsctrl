@@ -37,6 +37,13 @@ describe("Streamable HTTP transport", () => {
     expect(denied.status).toBe(401);
   });
 
+  it.each([
+    ["identical", HTTP_TOKEN],
+    ["whitespace-padded", `  ${HTTP_TOKEN}\t`],
+  ])("refuses an HTTP bearer equal to the %s LibreNMS API token", async (_label, apiToken) => {
+    await expect(startHttpServer(testEnv({ LIBRENMS_TOKEN: apiToken }))).rejects.toThrow();
+  });
+
   it("completes a basic MCP round trip over HTTP", async () => {
     const handle = await startHttpServer(testEnv());
     closeServer = () => handle.close();

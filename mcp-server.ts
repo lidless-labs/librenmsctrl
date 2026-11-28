@@ -83,7 +83,8 @@ function httpOptions(env: NodeJS.ProcessEnv): StreamableHttpOptions {
     envPrefix: "LIBRENMS_MCP_HTTP",
     env,
     defaultPort: 3000,
-    distinctFrom: [cfg.token],
+    // Compare the value fetch sends: Headers.set strips surrounding whitespace.
+    distinctFrom: [cfg.token.trim()],
     createServer: () => createServer(env),
   };
 }
