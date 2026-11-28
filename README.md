@@ -249,7 +249,7 @@ You can hand an agent a generic HTTP tool and the LibreNMS API token, and for re
 - **No write gate.** A generic HTTP tool will happily `PUT` or `DELETE` whatever the model decides to send. librenms-mcp refuses every write unless the call carries `confirm: true`, and refuses destructive shapes entirely in v1.
 - **No input validation.** A raw API tool passes whatever the model produced straight into a URL. librenms-mcp bounds- and enum-checks every argument against a published schema and URL-encodes interpolated values before any request is built.
 - **Token leakage.** A generic tool echoes request and response detail, including your token, into the transcript. librenms-mcp registers the token with a redactor on startup and masks it from all log and error output.
-- **Shaped tools beat one giant endpoint.** Fifteen named, described tools give the model a far better surface to reason over than one `call this REST API` tool with a free-form path argument.
+- **Shaped tools beat one giant endpoint.** Seventeen named, described tools give the model a far better surface to reason over than one `call this REST API` tool with a free-form path argument.
 
 ## What librenms-mcp is not
 
