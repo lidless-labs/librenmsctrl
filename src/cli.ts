@@ -105,7 +105,7 @@ Command options:
                 Missing/invalid metric inputs sort last; zero speed has no utilization.
   alerts list   --state <s>    0=ok | 1=active | 2=ack
   alerts history --device-id <n>  Scope to a device id
-                 --limit <n>      Max entries (default 25, max 500)
+                 --limit <n>      Max entries (default 25, max 10000)
                  --from <time|id> --to <time|id>  Filter window (dates use server timezone)
                  --start <n>      Rows to skip (default 0)
                  --order <ASC|DESC>  Sort order
