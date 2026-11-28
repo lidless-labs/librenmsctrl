@@ -6,6 +6,7 @@ import { boundaryErrorMessage } from "./error-message.ts";
 import { redact } from "./security.ts";
 import { ValidationError } from "./validate.ts";
 import { serve } from "../mcp-server.ts";
+import { PORT_HEALTH_COLUMNS, rankPortHealth, type HealthMetric } from "./port-health.ts";
 
 export const VERSION = "0.2.2";
 
@@ -50,7 +51,6 @@ function externalCliOutput(text: string, json: boolean): string {
 export class UsageError extends Error {}
 
 type DeviceType = "all" | "up" | "down" | "ignored" | "disabled";
-type HealthMetric = "errors_in" | "errors_out" | "utilization";
 type AlertState = 0 | 1 | 2;
 
 export type Parsed =
@@ -79,7 +79,7 @@ Commands:
   devices get <hostname>       Fetch a single device by hostname
   ports list <hostname>        List ports on a device
   ports get <port_id>          Single-port detail by LibreNMS port id
-  ports health                 Rank ports by error/utilization counters
+  ports health                 Rank ports by error rates or utilization percent
   alerts list                  List alerts
   alerts get <id>              Fetch a single alert by id
   alerts history               Recent alert-log entries
@@ -96,6 +96,8 @@ Command options:
   devices list  --type <t>     all | up | down | ignored | disabled
   ports health  --metric <m>   errors_in | errors_out | utilization (default errors_in)
                 --limit <n>    Top N ports (default 10)
+                Rates are per second; utilization = (in + out octets/s) * 8 / speed * 100.
+                Missing/invalid metric inputs sort last; zero speed has no utilization.
   alerts list   --state <s>    0=ok | 1=active | 2=ack
   alerts history --device-id <n>  Scope to a device id
                  --limit <n>      Max entries (default 25)
@@ -296,11 +298,6 @@ function asStr(v: unknown): string {
   return String(v);
 }
 
-function num(v: unknown): number {
-  const n = typeof v === "number" ? v : Number(v);
-  return Number.isFinite(n) ? n : 0;
-}
-
 function renderSystem(system: Row): string {
   const lines = ["LibreNMS system:"];
   const keys: Array<[string, string]> = [
@@ -361,9 +358,9 @@ function renderPortHealth(metric: HealthMetric, limit: number, top: Row[]): stri
   if (!top.length) return "No ports.";
   const lines = [`Top ${Math.min(limit, top.length)} ports by ${metric}:`];
   for (const p of top) {
-    const util = num(p.ifSpeed) ? ((num(p.ifInOctets) + num(p.ifOutOctets)) / num(p.ifSpeed)).toFixed(4) : "-";
+    const util = typeof p.utilization_percent === "number" ? `${p.utilization_percent.toFixed(4)}%` : "-";
     lines.push(
-      `  dev=${asStr(p.device_id)} ${asStr(p.ifName)}  errIn=${asStr(p.ifInErrors)} errOut=${asStr(p.ifOutErrors)} util=${util}`,
+      `  dev=${asStr(p.device_id)} ${asStr(p.ifName)}  errIn/s=${asStr(p.ifInErrors_rate)} errOut/s=${asStr(p.ifOutErrors_rate)} util=${util}`,
     );
   }
   return lines.join("\n");
@@ -472,18 +469,9 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         return port ? 0 : 1;
       }
       case "ports-health": {
-        const columns = "device_id,ifName,ifInErrors,ifOutErrors,ifSpeed,ifInOctets,ifOutOctets";
-        const r = await client.get<{ ports?: Row[] }>(`/ports?columns=${columns}`);
-        const ports = r.ports ?? [];
+        const r = await client.get<{ ports?: Row[] }>(`/ports?columns=${PORT_HEALTH_COLUMNS}`);
         const metric = parsed.metric;
-        const sorted = ports.slice().sort((a, b) => {
-          if (metric === "errors_in") return num(b.ifInErrors) - num(a.ifInErrors);
-          if (metric === "errors_out") return num(b.ifOutErrors) - num(a.ifOutErrors);
-          const aUtil = num(a.ifSpeed) ? (num(a.ifInOctets) + num(a.ifOutOctets)) / num(a.ifSpeed) : 0;
-          const bUtil = num(b.ifSpeed) ? (num(b.ifInOctets) + num(b.ifOutOctets)) / num(b.ifSpeed) : 0;
-          return bUtil - aUtil;
-        });
-        const top = sorted.slice(0, parsed.limit);
+        const top = rankPortHealth(r.ports ?? [], metric, parsed.limit);
         emit(
           parsed.json
             ? JSON.stringify({ metric, limit: parsed.limit, top }, null, 2)

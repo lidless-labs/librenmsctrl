@@ -90,7 +90,7 @@ The MCP adapter exposes 13 tools: 10 reads, 3 confirm-gated safe writes. This li
 | `librenms_get_device` | Fetch a single device by id. |
 | `librenms_list_ports` | List ports across devices. |
 | `librenms_get_port` | Fetch a single port detail. |
-| `librenms_port_health` | Port health and utilization view. |
+| `librenms_port_health` | Rank ports by current error rates or utilization percent. |
 | `librenms_list_alerts` | List current alerts. |
 | `librenms_get_alert` | Fetch a single alert by id. |
 | `librenms_alert_history` | Historical alert records. |
@@ -135,6 +135,10 @@ librenmsctrl --json status                # raw JSON for piping
 ```
 
 Run `librenmsctrl help` for the full flag list. It reads the same `LIBRENMS_URL`, `LIBRENMS_TOKEN`, `LIBRENMS_TLS_INSECURE`, and `LIBRENMS_REQUEST_TIMEOUT_MS` env vars as the server. Exit codes: `0` success, `1` runtime error (LibreNMS unreachable, call failed, or `status` with no system data), `2` usage error (unknown command/flag or bad value).
+
+Port health keeps the default `errors_in` metric and ranks `ifInErrors_rate` or `ifOutErrors_rate` in errors per second. The `utilization` metric uses combined inbound and outbound traffic: `(ifInOctets_rate + ifOutOctets_rate) * 8 / ifSpeed * 100`. Octet rates are bytes per second and `ifSpeed` is bits per second, so 62.5 MB/s on a 1 Gbps port is 50%. Combined full-duplex utilization can exceed 100%. These fields are available from the [LibreNMS Ports API](https://docs.librenms.org/API/Ports/).
+
+Tool and CLI JSON results retain the raw rate fields and add `utilization_percent`. Missing, invalid, negative, or non-finite inputs make the affected metric unavailable and sort it after valid zero. Zero or missing speed makes utilization unavailable (`null` in JSON, `-` in human output); it does not affect error-rate ranking. Sorting and limiting happen client-side.
 
 ### Starting the MCP server
 
