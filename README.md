@@ -64,6 +64,7 @@ export LIBRENMS_TOKEN=<your-api-token>
 
 librenmsctrl status
 librenmsctrl alerts list --state 1
+librenmsctrl alerts list --severity critical --rule 49 --order "timestamp DESC"
 librenmsctrl --json ports health --metric errors_in --limit 10
 ```
 
@@ -130,6 +131,7 @@ librenmsctrl ports list core-sw1
 librenmsctrl ports get 42
 librenmsctrl ports health --metric errors_in --limit 10
 librenmsctrl alerts list --state 1        # 0=ok, 1=active, 2=ack
+librenmsctrl alerts list --severity critical --rule 49 --order "timestamp DESC"
 librenmsctrl alerts get 7
 librenmsctrl alerts history --device-id 3 --limit 25
 librenmsctrl events list --limit 50

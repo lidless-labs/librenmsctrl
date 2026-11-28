@@ -36,6 +36,7 @@ describe("librenms_list_alerts", () => {
     const r = await tool.execute("test-id", {});
     const payload = JSON.parse(r.content[0].text);
     expect(payload.alerts).toHaveLength(2);
+    expect(fake!.requests[0].path).toBe("/api/v0/alerts");
   });
 
   it("passes state filter into query string", async () => {
@@ -59,5 +60,34 @@ describe("librenms_list_alerts", () => {
     const payload = JSON.parse(r.content[0].text);
     expect(payload.alerts[0].state).toBe(1);
     expect(fake!.requests[0].path).toBe("/api/v0/alerts?state=1");
+  });
+
+  it.each([
+    [{ severity: "critical" }, "/api/v0/alerts?severity=critical"],
+    [{ alert_rule: 49 }, "/api/v0/alerts?alert_rule=49"],
+    [{ order: "timestamp ASC" }, "/api/v0/alerts?order=timestamp+ASC"],
+    [
+      { state: 1, severity: "warning", alert_rule: 49, order: "timestamp DESC" },
+      "/api/v0/alerts?state=1&severity=warning&alert_rule=49&order=timestamp+DESC",
+    ],
+  ] as const)("passes filters %j into the query string", async (filters, expectedPath) => {
+    fake = await startFakeLibreNms([
+      {
+        method: "GET",
+        path: expectedPath,
+        status: 200,
+        body: { status: "ok", alerts: [] },
+      },
+    ]);
+    const tool = createLibrenmsListAlertsTool(
+      () =>
+        new LibreNmsClient({
+          url: fake!.baseUrl,
+          token: "t",
+          tlsInsecure: false,
+        }),
+    );
+    await tool.execute("test-id", filters);
+    expect(fake!.requests[0].path).toBe(expectedPath);
   });
 });

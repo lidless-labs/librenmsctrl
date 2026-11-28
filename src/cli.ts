@@ -52,6 +52,8 @@ export class UsageError extends Error {}
 
 type DeviceType = "all" | "up" | "down" | "ignored" | "disabled";
 type AlertState = 0 | 1 | 2;
+type AlertSeverity = "ok" | "warning" | "critical";
+type AlertOrder = "timestamp DESC" | "timestamp ASC";
 
 export type Parsed =
   | { kind: "help" }
@@ -63,7 +65,14 @@ export type Parsed =
   | { kind: "ports-list"; json: boolean; hostname: string }
   | { kind: "ports-get"; json: boolean; portId: number }
   | { kind: "ports-health"; json: boolean; metric: HealthMetric; limit: number }
-  | { kind: "alerts-list"; json: boolean; state: AlertState | undefined }
+  | {
+      kind: "alerts-list";
+      json: boolean;
+      state: AlertState | undefined;
+      severity: AlertSeverity | undefined;
+      rule: number | undefined;
+      order: AlertOrder | undefined;
+    }
   | { kind: "alerts-get"; json: boolean; id: number }
   | { kind: "alerts-history"; json: boolean; deviceId: number | undefined; limit: number }
   | { kind: "events-list"; json: boolean; deviceId: number | undefined; limit: number }
@@ -103,6 +112,9 @@ Command options:
                 Rates are per second; utilization = (in + out octets/s) * 8 / speed * 100.
                 Missing/invalid metric inputs sort last; zero speed has no utilization.
   alerts list   --state <s>    0=ok | 1=active | 2=ack
+                --severity <s> ok | warning | critical
+                --rule <id>    Alert rule ID (integer >= 1)
+                --order <o>    timestamp DESC | timestamp ASC
   alerts history --device-id <n>  Scope to a device id
                  --limit <n>      Max entries (default 25)
   events list   --device-id <n>   Scope to a device id
@@ -220,15 +232,24 @@ function parseAlerts(args: string[], json: boolean): Parsed {
   const sub = args.shift();
   if (sub === "list") {
     let state: AlertState | undefined;
+    let severity: AlertSeverity | undefined;
+    let rule: number | undefined;
+    let order: AlertOrder | undefined;
     while (args.length) {
       const a = args.shift() as string;
       if (a === "--state") {
         state = requireInt(args.shift(), "--state", 0, 2) as AlertState;
+      } else if (a === "--severity") {
+        severity = requireEnum(args.shift(), ["ok", "warning", "critical"] as const, "--severity");
+      } else if (a === "--rule") {
+        rule = requireInt(args.shift(), "--rule", 1, Number.MAX_SAFE_INTEGER);
+      } else if (a === "--order") {
+        order = requireEnum(args.shift(), ["timestamp DESC", "timestamp ASC"] as const, "--order");
       } else {
         throw new UsageError(a.startsWith("--") ? `Unknown option: ${a}` : `Unexpected argument: ${a}`);
       }
     }
-    return { kind: "alerts-list", json, state };
+    return { kind: "alerts-list", json, state, severity, rule, order };
   }
   if (sub === "get") {
     const id = requirePositionalInt(args, "id", 1);
@@ -547,8 +568,13 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         return 0;
       }
       case "alerts-list": {
-        const path =
-          parsed.state !== undefined ? `/alerts?state=${encodeURIComponent(parsed.state)}` : "/alerts";
+        const query = new URLSearchParams();
+        if (parsed.state !== undefined) query.set("state", String(parsed.state));
+        if (parsed.severity !== undefined) query.set("severity", parsed.severity);
+        if (parsed.rule !== undefined) query.set("alert_rule", String(parsed.rule));
+        if (parsed.order !== undefined) query.set("order", parsed.order);
+        const search = query.toString();
+        const path = search ? `/alerts?${search}` : "/alerts";
         const r = await client.get<{ alerts?: Row[] }>(path);
         const alerts = r.alerts ?? [];
         emit(parsed.json ? JSON.stringify({ alerts }, null, 2) : renderAlerts(alerts));
