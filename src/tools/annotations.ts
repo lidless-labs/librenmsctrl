@@ -17,6 +17,8 @@ export const TOOL_TIERS: Readonly<Record<string, ToolTier>> = {
   librenms_alert_history: "read",
   librenms_get_port: "read",
   librenms_event_log: "read",
+  librenms_syslog: "read",
+  librenms_authlog: "read",
 
   librenms_ack_alert: "destructive",
   librenms_set_maintenance: "destructive",

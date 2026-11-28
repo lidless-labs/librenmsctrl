@@ -10,7 +10,7 @@
 <h1 align="center">librenmsctrl</h1>
 
 <p align="center">
-  <strong>An operator control CLI for LibreNMS: inspect devices, ports, port health, alerts, and events over API-token auth, with an MCP adapter for agent workflows.</strong>
+  <strong>An operator control CLI for LibreNMS: inspect devices, ports, alerts, syslog, and authentication logs over API-token auth, with an MCP adapter for agent workflows.</strong>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
   <img src="https://shieldcn.dev/badge/license-MIT-green.svg" alt="MIT license">
 </p>
 
-librenmsctrl is a local operator control CLI for [LibreNMS](https://www.librenms.org/), the open-source network monitoring system. It gives shells, cron, and CI a typed command surface for reading your monitored network: devices, ports, port health, alerts, alert history, and the event log over LibreNMS API-token auth.
+librenmsctrl is a local operator control CLI for [LibreNMS](https://www.librenms.org/), the open-source network monitoring system. It gives shells, cron, and CI a typed command surface for reading your monitored network: devices, ports, port health, alerts, alert history, event log, device syslog, and LibreNMS authentication log over API-token auth.
 
 The same package remains MCP-compatible for agent workflows. `librenmsctrl mcp` starts the stdio [Model Context Protocol](https://modelcontextprotocol.io) adapter, and the existing `librenms-mcp` binary continues to work for launchers and configs that already use it. The MCP adapter can acknowledge or mute alerts only when you pass an explicit `confirm: true`. It differs from pointing an agent at the raw LibreNMS REST API in one way that matters: every write is gated, every argument is schema-validated before it leaves the host, and your token is redacted from all output, so a hallucinated tool call cannot change your monitoring state by accident.
 
@@ -32,13 +32,13 @@ The same package remains MCP-compatible for agent workflows. `librenmsctrl mcp` 
 
 ## What it does
 
-librenmsctrl turns a [LibreNMS](https://www.librenms.org/) instance into a scriptable control surface for network monitoring and observability work: list the devices LibreNMS is polling over SNMP, pull a single device or port, check port health and utilization, read current alerts and alert history, and tail the event log. It authenticates with a LibreNMS API token, talks to the LibreNMS `/api/v0` REST API under the hood, and can emit human-readable tables or raw JSON for piping.
+librenmsctrl turns a [LibreNMS](https://www.librenms.org/) instance into a scriptable control surface for network monitoring and observability work: list the devices LibreNMS is polling over SNMP, pull a single device or port, check port health and utilization, read alerts and logs, including device syslog and LibreNMS authentication events. It authenticates with a LibreNMS API token, talks to the LibreNMS `/api/v0` REST API under the hood, and can emit human-readable tables or raw JSON for piping.
 
 For MCP clients, the `mcp` subcommand exposes the same LibreNMS client core as structured tool output an agent can reason over. The package name is still `@solomonneas/librenms-mcp`, and the back-compat `librenms-mcp` bin is intentionally kept stable.
 
 Writes are gated in three tiers:
 
-- **Tier 1 (reads)**: open. No confirm flag. Status, device and port listings, single device or port, port health, alert listings, alert history, event log.
+- **Tier 1 (reads)**: open. No confirm flag. Status, device and port listings, single device or port, port health, alert listings, alert history, event log, syslog, and authentication log.
 - **Tier 2 (safe writes)**: require an explicit `confirm: true` argument, documented on every write tool's JSON schema. Acknowledge an alert, unmute an alert, or put a device into a maintenance window. A tool call missing the flag throws `WriteGateError` before any HTTP traffic leaves the host.
 - **Tier 3 (destructive)**: not implemented in v1. When added, ops like device deletion and alert-rule removal will also require `destructive: true`. The model cannot bypass either gate from a hallucinated call.
 
@@ -75,13 +75,13 @@ export LIBRENMS_TOKEN=<your-api-token>
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | npx -y @solomonneas/librenms-mcp
 ```
 
-You should get back a JSON listing of the 13 tools above. In normal use you point an MCP client at the same command instead.
+You should get back a JSON listing of the 15 tools above. In normal use you point an MCP client at the same command instead.
 
 ## Tools
 
-The MCP adapter exposes 13 tools: 10 reads, 3 confirm-gated safe writes. This list is generated from the server's tool registration in [`mcp-server.ts`](mcp-server.ts).
+The MCP adapter exposes 15 tools: 12 reads, 3 confirm-gated safe writes. This list is generated from the server's tool registration in [`mcp-server.ts`](mcp-server.ts).
 
-**Reads (10, open):**
+**Reads (12, open):**
 
 | Tool | What it does |
 |---|---|
@@ -95,6 +95,8 @@ The MCP adapter exposes 13 tools: 10 reads, 3 confirm-gated safe writes. This li
 | `librenms_get_alert` | Fetch a single alert by id. |
 | `librenms_alert_history` | Historical alert records. |
 | `librenms_event_log` | Read the device event log. |
+| `librenms_syslog` | Read device syslog, optionally scoped to a hostname or device id. |
+| `librenms_authlog` | Read LibreNMS authentication log entries. |
 
 **Safe writes (3, require `confirm: true`):**
 
@@ -131,6 +133,8 @@ librenmsctrl alerts list --state 1        # 0=ok, 1=active, 2=ack
 librenmsctrl alerts get 7
 librenmsctrl alerts history --device-id 3 --limit 25
 librenmsctrl events list --limit 50
+librenmsctrl syslog list --hostname switch1 --limit 50
+librenmsctrl authlog list --limit 50
 librenmsctrl --json status                # raw JSON for piping
 ```
 
@@ -237,7 +241,7 @@ You can hand an agent a generic HTTP tool and the LibreNMS API token, and for re
 - **No write gate.** A generic HTTP tool will happily `PUT` or `DELETE` whatever the model decides to send. librenms-mcp refuses every write unless the call carries `confirm: true`, and refuses destructive shapes entirely in v1.
 - **No input validation.** A raw API tool passes whatever the model produced straight into a URL. librenms-mcp bounds- and enum-checks every argument against a published schema and URL-encodes interpolated values before any request is built.
 - **Token leakage.** A generic tool echoes request and response detail, including your token, into the transcript. librenms-mcp registers the token with a redactor on startup and masks it from all log and error output.
-- **Shaped tools beat one giant endpoint.** Thirteen named, described tools give the model a far better surface to reason over than one `call this REST API` tool with a free-form path argument.
+- **Shaped tools beat one giant endpoint.** Fifteen named, described tools give the model a far better surface to reason over than one `call this REST API` tool with a free-form path argument.
 
 ## What librenms-mcp is not
 

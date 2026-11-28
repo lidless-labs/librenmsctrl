@@ -66,7 +66,9 @@ export type Parsed =
   | { kind: "alerts-list"; json: boolean; state: AlertState | undefined }
   | { kind: "alerts-get"; json: boolean; id: number }
   | { kind: "alerts-history"; json: boolean; deviceId: number | undefined; limit: number }
-  | { kind: "events-list"; json: boolean; deviceId: number | undefined; limit: number };
+  | { kind: "events-list"; json: boolean; deviceId: number | undefined; limit: number }
+  | { kind: "syslog-list"; json: boolean; hostname: string | undefined; limit: number }
+  | { kind: "authlog-list"; json: boolean; limit: number };
 
 export const HELP = `librenmsctrl - read-only operator CLI for a LibreNMS instance
 
@@ -84,6 +86,8 @@ Commands:
   alerts get <id>              Fetch a single alert by id
   alerts history               Recent alert-log entries
   events list                  Recent device event-log entries
+  syslog list                  Recent device syslog entries
+  authlog list                 Recent LibreNMS authentication log entries
   mcp                          Start the MCP server over stdio
   help                         Show this help
 
@@ -103,6 +107,9 @@ Command options:
                  --limit <n>      Max entries (default 25)
   events list   --device-id <n>   Scope to a device id
                 --limit <n>       Max entries (default 25)
+  syslog list   --hostname <h>    Scope to a device hostname or numeric device id string
+                --limit <n>       Max entries, 1-500 (default 25)
+  authlog list  --limit <n>       Max entries, 1-500 (default 25)
 
 Environment:
   LIBRENMS_URL            Base URL of the LibreNMS instance (required)
@@ -244,6 +251,40 @@ function parseEvents(args: string[], json: boolean): Parsed {
   throw new UsageError(`Unknown events subcommand: ${sub ?? "(none)"} (expected list)`);
 }
 
+function parseSyslog(args: string[], json: boolean): Parsed {
+  const sub = args.shift();
+  if (sub !== "list") throw new UsageError(`Unknown syslog subcommand: ${sub ?? "(none)"} (expected list)`);
+  let hostname: string | undefined;
+  let limit = 25;
+  while (args.length) {
+    const a = args.shift() as string;
+    if (a === "--hostname") {
+      hostname = requireValue(args.shift(), "--hostname").trim();
+      if (!hostname) throw new UsageError("--hostname must not be empty");
+    } else if (a === "--limit") {
+      limit = requireInt(args.shift(), "--limit", 1, 500);
+    } else {
+      throw new UsageError(a.startsWith("--") ? `Unknown option: ${a}` : `Unexpected argument: ${a}`);
+    }
+  }
+  return { kind: "syslog-list", json, hostname, limit };
+}
+
+function parseAuthlog(args: string[], json: boolean): Parsed {
+  const sub = args.shift();
+  if (sub !== "list") throw new UsageError(`Unknown authlog subcommand: ${sub ?? "(none)"} (expected list)`);
+  let limit = 25;
+  while (args.length) {
+    const a = args.shift() as string;
+    if (a === "--limit") {
+      limit = requireInt(args.shift(), "--limit", 1, 500);
+    } else {
+      throw new UsageError(a.startsWith("--") ? `Unknown option: ${a}` : `Unexpected argument: ${a}`);
+    }
+  }
+  return { kind: "authlog-list", json, limit };
+}
+
 function parseLogOptions(args: string[]): { deviceId: number | undefined; limit: number } {
   let deviceId: number | undefined;
   let limit = 25;
@@ -282,6 +323,10 @@ export function parseArgs(argv: string[]): Parsed {
       return parseAlerts(args, json);
     case "events":
       return parseEvents(args, json);
+    case "syslog":
+      return parseSyslog(args, json);
+    case "authlog":
+      return parseAuthlog(args, json);
     default:
       throw new UsageError(`Unknown command: ${cmd}`);
   }
@@ -394,6 +439,28 @@ function renderLogs(label: string, logs: Row[]): string {
     const dev = asStr(l.hostname ?? l.device_id);
     const msg = asStr(l.message ?? l.details ?? l.rule);
     lines.push(`  ${ts}  device=${dev}  ${msg}`);
+  }
+  return lines.join("\n");
+}
+
+function renderSyslog(logs: Row[]): string {
+  if (!logs.length) return "No syslog entries.";
+  const lines = [`${logs.length} syslog entr${logs.length === 1 ? "y" : "ies"}:`];
+  for (const log of logs) {
+    const timestamp = asStr(log.datetime ?? log.timestamp ?? log.time_logged);
+    const device = asStr(log.hostname ?? log.device_id);
+    lines.push(`  ${timestamp}  ${device}  ${asStr(log.program)}  ${asStr(log.msg)}`);
+  }
+  return lines.join("\n");
+}
+
+function renderAuthlog(logs: Row[]): string {
+  if (!logs.length) return "No authlog entries.";
+  const lines = [`${logs.length} authlog entr${logs.length === 1 ? "y" : "ies"}:`];
+  for (const log of logs) {
+    const username = asStr(log.user);
+    const address = asStr(log.address);
+    lines.push(`  ${asStr(log.datetime)}  ${username}@${address}  ${asStr(log.result)}`);
   }
   return lines.join("\n");
 }
@@ -511,6 +578,23 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         const r = await client.get<{ logs?: Row[] }>(path);
         const logs = r.logs ?? [];
         emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderLogs("event-log", logs));
+        return 0;
+      }
+      case "syslog-list": {
+        const path =
+          parsed.hostname !== undefined
+            ? `/logs/syslog/${encodeURIComponent(parsed.hostname)}?limit=${encodeURIComponent(parsed.limit)}`
+            : `/logs/syslog?limit=${encodeURIComponent(parsed.limit)}`;
+        const sortedPath = `${path}&sortorder=DESC`;
+        const r = await client.get<{ logs?: Row[] }>(sortedPath);
+        const logs = r.logs ?? [];
+        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderSyslog(logs));
+        return 0;
+      }
+      case "authlog-list": {
+        const r = await client.get<{ logs?: Row[] }>(`/logs/authlog?limit=${encodeURIComponent(parsed.limit)}&sortorder=DESC`);
+        const logs = r.logs ?? [];
+        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderAuthlog(logs));
         return 0;
       }
     }
