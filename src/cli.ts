@@ -7,6 +7,7 @@ import { redact } from "./security.ts";
 import { ValidationError } from "./validate.ts";
 import { serve } from "../mcp-server.ts";
 import { PORT_HEALTH_COLUMNS, rankPortHealth, type HealthMetric } from "./port-health.ts";
+import { safeLogWindow } from "./tools/_util.ts";
 
 export const VERSION = "0.2.2";
 
@@ -74,8 +75,8 @@ export type Parsed =
       order: AlertOrder | undefined;
     }
   | { kind: "alerts-get"; json: boolean; id: number }
-  | { kind: "alerts-history"; json: boolean; deviceId: number | undefined; limit: number }
-  | { kind: "events-list"; json: boolean; deviceId: number | undefined; limit: number }
+  | { kind: "alerts-history"; json: boolean; deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined }
+  | { kind: "events-list"; json: boolean; deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined }
   | { kind: "syslog-list"; json: boolean; hostname: string | undefined; limit: number }
   | { kind: "authlog-list"; json: boolean; limit: number };
 
@@ -116,9 +117,11 @@ Command options:
                 --rule <id>    Alert rule ID (integer >= 1)
                 --order <o>    timestamp desc | timestamp asc (case-insensitive)
   alerts history --device-id <n>  Scope to a device id
-                 --limit <n>      Max entries (default 25)
-  events list   --device-id <n>   Scope to a device id
-                --limit <n>       Max entries (default 25)
+                 --limit <n>      Max entries (default 25, max 10000)
+                 --from <time|id> --to <time|id>  Filter window (dates use server timezone)
+                 --start <n>      Rows to skip (default 0)
+                 --order <ASC|DESC>  Sort order
+  events list    (same options as alerts history)
   syslog list   --hostname <h>    Scope to a device hostname or numeric device id string
                 --limit <n>       Max entries, 1-500 (default 25)
   authlog list  --limit <n>       Max entries, 1-500 (default 25)
@@ -261,8 +264,8 @@ function parseAlerts(args: string[], json: boolean): Parsed {
     return { kind: "alerts-get", json, id };
   }
   if (sub === "history") {
-    const { deviceId, limit } = parseLogOptions(args);
-    return { kind: "alerts-history", json, deviceId, limit };
+    const options = parseLogOptions(args);
+    return { kind: "alerts-history", json, ...options };
   }
   throw new UsageError(`Unknown alerts subcommand: ${sub ?? "(none)"} (expected list|get|history)`);
 }
@@ -270,8 +273,8 @@ function parseAlerts(args: string[], json: boolean): Parsed {
 function parseEvents(args: string[], json: boolean): Parsed {
   const sub = args.shift();
   if (sub === "list") {
-    const { deviceId, limit } = parseLogOptions(args);
-    return { kind: "events-list", json, deviceId, limit };
+    const options = parseLogOptions(args);
+    return { kind: "events-list", json, ...options };
   }
   throw new UsageError(`Unknown events subcommand: ${sub ?? "(none)"} (expected list)`);
 }
@@ -310,20 +313,39 @@ function parseAuthlog(args: string[], json: boolean): Parsed {
   return { kind: "authlog-list", json, limit };
 }
 
-function parseLogOptions(args: string[]): { deviceId: number | undefined; limit: number } {
+function parseLogOptions(args: string[]): { deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined } {
   let deviceId: number | undefined;
   let limit = 25;
+  let start: number | undefined;
+  let from: string | undefined;
+  let to: string | undefined;
+  let order: "ASC" | "DESC" | undefined;
   while (args.length) {
     const a = args.shift() as string;
     if (a === "--device-id") {
       deviceId = requireInt(args.shift(), "--device-id", 1, Number.MAX_SAFE_INTEGER);
     } else if (a === "--limit") {
       limit = requireInt(args.shift(), "--limit", 1, 10000);
+    } else if (a === "--start") {
+      start = requireInt(args.shift(), "--start", 0, Number.MAX_SAFE_INTEGER);
+    } else if (a === "--from") {
+      from = requireValue(args.shift(), a);
+    } else if (a === "--to") {
+      to = requireValue(args.shift(), a);
+    } else if (a === "--order") {
+      order = requireEnum(args.shift(), ["ASC", "DESC"] as const, "--order");
     } else {
       throw new UsageError(a.startsWith("--") ? `Unknown option: ${a}` : `Unexpected argument: ${a}`);
     }
   }
-  return { deviceId, limit };
+  try {
+    const window = safeLogWindow(from, to);
+    from = window.from?.value;
+    to = window.to?.value;
+  } catch (error) {
+    throw new UsageError(error instanceof Error ? error.message : String(error));
+  }
+  return { deviceId, limit, start, from, to, order };
 }
 
 export function parseArgs(argv: string[]): Parsed {
@@ -591,23 +613,17 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
         return alert ? 0 : 1;
       }
       case "alerts-history": {
-        const path =
-          parsed.deviceId !== undefined
-            ? `/logs/alertlog/${encodeURIComponent(parsed.deviceId)}?limit=${encodeURIComponent(parsed.limit)}`
-            : `/logs/alertlog?limit=${encodeURIComponent(parsed.limit)}`;
-        const r = await client.get<{ logs?: Row[] }>(path);
+        const path = logPath("alertlog", parsed);
+        const r = await client.get<{ logs?: Row[]; total?: number }>(path);
         const logs = r.logs ?? [];
-        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderLogs("alert-log", logs));
+        emit(parsed.json ? JSON.stringify({ count: logs.length, total: r.total, logs }, null, 2) : renderLogs("alert-log", logs));
         return 0;
       }
       case "events-list": {
-        const path =
-          parsed.deviceId !== undefined
-            ? `/logs/eventlog/${encodeURIComponent(parsed.deviceId)}?limit=${encodeURIComponent(parsed.limit)}`
-            : `/logs/eventlog?limit=${encodeURIComponent(parsed.limit)}`;
-        const r = await client.get<{ logs?: Row[] }>(path);
+        const path = logPath("eventlog", parsed);
+        const r = await client.get<{ logs?: Row[]; total?: number }>(path);
         const logs = r.logs ?? [];
-        emit(parsed.json ? JSON.stringify({ count: logs.length, logs }, null, 2) : renderLogs("event-log", logs));
+        emit(parsed.json ? JSON.stringify({ count: logs.length, total: r.total, logs }, null, 2) : renderLogs("event-log", logs));
         return 0;
       }
       case "syslog-list": {
@@ -639,6 +655,20 @@ export async function run(argv: string[], deps: CliDeps): Promise<number> {
     return 1;
   }
   return 0;
+}
+
+function logPath(
+  endpoint: "eventlog" | "alertlog",
+  options: { deviceId: number | undefined; limit: number; start: number | undefined; from: string | undefined; to: string | undefined; order: "ASC" | "DESC" | undefined },
+): string {
+  const params = new URLSearchParams();
+  params.set("limit", String(options.limit));
+  if (options.start !== undefined) params.set("start", String(options.start));
+  if (options.from !== undefined) params.set("from", options.from);
+  if (options.to !== undefined) params.set("to", options.to);
+  if (options.order !== undefined) params.set("sortorder", options.order);
+  const base = `/logs/${endpoint}${options.deviceId !== undefined ? `/${encodeURIComponent(options.deviceId)}` : ""}`;
+  return `${base}?${params.toString()}`;
 }
 
 // True when this module is the process entrypoint. process.argv[1] is often a
