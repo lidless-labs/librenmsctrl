@@ -1,3 +1,4 @@
+<!-- content-guard: allow infrastructure/private-hostname file -->
 # librenms-mcp Design
 
 An MCP server that exposes LibreNMS read + safe-write tools to AI agents over the documented REST API. 10 tools: 8 reads + 2 safe-writes. Token auth via `X-Auth-Token` header.

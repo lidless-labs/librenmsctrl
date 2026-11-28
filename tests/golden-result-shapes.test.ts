@@ -1,3 +1,4 @@
+// content-guard: allow infrastructure/private-hostname file
 import { describe, expect, it, vi } from "vitest";
 import type { LibreNmsClient } from "../src/librenms-client.ts";
 import { createLibrenmsAlertHistoryTool } from "../src/tools/librenms_alert_history.ts";
