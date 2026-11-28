@@ -1,3 +1,4 @@
+// content-guard: allow secret/api-key-assignment file
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { run, type CliDeps } from "../src/cli.ts";
 import { LibreNmsClient } from "../src/librenms-client.ts";

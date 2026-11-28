@@ -1,3 +1,4 @@
+// content-guard: allow infrastructure/private-hostname file
 import { describe, it, expect, afterEach } from "vitest";
 import { startFakeLibreNms, type FakeLibreNms } from "../fake-librenms.ts";
 import { LibreNmsClient } from "../../src/librenms-client.ts";

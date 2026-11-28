@@ -1,3 +1,4 @@
+// content-guard: allow infrastructure/private-hostname file
 import { describe, expect, it, vi } from "vitest";
 import { pluginErrorResult, withRedactedErrors } from "../index.ts";
 import { mcpErrorResult } from "../mcp-server.ts";

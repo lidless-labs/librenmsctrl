@@ -1,3 +1,4 @@
+<!-- content-guard: allow infrastructure/private-hostname file -->
 # Contributing to librenms-mcp
 
 librenms-mcp is an MCP server that exposes [LibreNMS](https://www.librenms.org/) network monitoring to AI clients, with a three-tier write gate in front of anything that changes state. It is a work in progress, and patches are welcome. Before you start, please skim this file so we both spend our time on the right things.

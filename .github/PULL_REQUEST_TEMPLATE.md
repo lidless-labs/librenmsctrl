@@ -1,3 +1,4 @@
+<!-- content-guard: allow infrastructure/private-hostname file -->
 <!--
 Thanks for sending a patch. Keep this short; delete sections that do not apply.
 See CONTRIBUTING.md for what lands easily and what needs an issue first.
