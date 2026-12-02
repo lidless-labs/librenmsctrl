@@ -9,7 +9,7 @@ import { serve } from "../mcp-server.ts";
 import { PORT_HEALTH_COLUMNS, rankPortHealth, type HealthMetric } from "./port-health.ts";
 import { safeLogWindow } from "./tools/_util.ts";
 
-export const VERSION = "0.2.2";
+export const VERSION = "0.3.0";
 
 // The process writer appends one newline after this payload.
 const CLI_OUTPUT_BYTES = 65_535;
