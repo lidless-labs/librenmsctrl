@@ -7,19 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
 ### Added
-- Event and alert log tools and CLI commands accept `from`, `to`, `start` (rows to skip), and sort order, and report the total number of matching entries. Date boundaries use the LibreNMS server timezone; limits are bounded in tool schemas.
-- Added severity, alert rule ID, and timestamp order filters to `librenms_list_alerts` and `alerts list`. Order directions accept either case and are sent lowercase to LibreNMS.
-- Added read tools and CLI commands for device syslog and LibreNMS authentication logs, with optional syslog hostname scoping and limits bounded to 1-500.
-- Added read-only `librenms_list_alert_rules` and `librenms_get_alert_rule` tools, plus `rules list` and `rules get <id>` CLI commands.
+
+- Event and alert log tools and CLI commands accept date or entry ID bounds, a row offset, and sort order. Results include the total when LibreNMS supplies it. Date boundaries use the LibreNMS server timezone.
+- `librenms_list_alerts` and `alerts list` accept severity, alert rule ID, and timestamp order filters. Order directions accept either case and are sent lowercase to LibreNMS.
+- Read device syslog and LibreNMS authentication logs from MCP or the CLI, with optional syslog hostname scoping and limits from 1 to 500.
+- Read alert rules with `librenms_list_alert_rules`, `librenms_get_alert_rule`, `rules list`, and `rules get <id>`.
+- Opt into [Streamable HTTP](docs/streamable-http.md) with `LIBRENMS_MCP_TRANSPORT=http`. HTTP binds to loopback by default and requires bearer authentication for non-loopback binds.
 
 ### Fixed
-- Port health in the tool and CLI ranks per-second error rates instead of lifetime counters. Utilization is combined inbound and outbound octet rates converted to percent of port speed; unavailable or invalid metric inputs sort last. Results preserve raw rate fields and include `utilization_percent` (`null` when unavailable).
+
+- Port health ranks current per-second error rates. Utilization combines inbound and outbound octet rates as a percentage of port speed. Unavailable metrics sort last, and results retain raw rate fields and report `utilization_percent` as `null` when unavailable.
+- The LibreNMS client rejects authenticated redirects, caps response bodies at 10 MiB, and applies the request deadline across headers and body. It sends each mutation once.
+- CLI output labels remote data as untrusted, escapes display controls and delimiters, and fits within 64 KiB. JSON output adds `_external_data_notice`. Oversized JSON results return an object with `truncated: true`.
 
 ### Changed
-- Bumped `@lidless-labs/effect-operator-kit` to `1505318b2625fc273c51018389e2c61677e073d7`. Tool results, including error results, are now capped at 90,000 UTF-8 bytes. An oversize result is cut with a `[truncated: output was N bytes, limit is M bytes ...]` marker and carries `structuredContent: { truncated: true, ... }`. Results under the cap keep the existing content-only, 2-space JSON shape.
-- `tools/list` now carries tool annotations. The 14 reads declare `readOnlyHint: true`; the 3 confirm-gated writes (`librenms_ack_alert`, `librenms_set_maintenance`, `librenms_unmute_alert`) declare `destructiveHint: true`. `buildAllTools` throws at startup if a tool has no entry in `src/tools/annotations.ts`.
-- `mcp-server.ts` and the plugin entry now register from one `buildAllTools()` list.
+
+- Effect Operator Kit v0.3.0 caps MCP tool results, including errors, at 90,000 UTF-8 bytes. Oversized results include a truncation marker and `structuredContent.truncated: true`. Results under the cap retain their existing shape.
+- `tools/list` declares `readOnlyHint: true` on 14 read tools and `destructiveHint: true` on 3 confirm-gated writes. The MCP server and OpenClaw plugin share a registry that checks for missing annotations at startup.
 
 ## [0.2.2] - 2026-10-19
 
