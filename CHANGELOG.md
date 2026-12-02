@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Port health ranks current per-second error rates. Utilization combines inbound and outbound octet rates as a percentage of port speed. Unavailable metrics sort last, and results retain raw rate fields and report `utilization_percent` as `null` when unavailable.
 - The LibreNMS client rejects authenticated redirects, caps response bodies at 10 MiB, and applies the request deadline across headers and body. It sends each mutation once.
-- CLI output labels remote data as untrusted, escapes display controls and delimiters, and fits within 64 KiB. Oversized JSON results return a valid object with `truncated: true`.
+- CLI output labels remote data as untrusted, escapes display controls and delimiters, and fits within 64 KiB. JSON output adds `_external_data_notice`. Oversized JSON results return an object with `truncated: true`.
 
 ### Changed
 
