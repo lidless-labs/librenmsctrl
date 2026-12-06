@@ -260,6 +260,38 @@ You can hand an agent a generic HTTP tool and the LibreNMS API token, and for re
 - It does not delete devices, remove alert rules, or do bulk port resets. Tier-3 destructive operations are deliberately absent in v1.
 - It is not a hosted service. It runs locally over stdio, talks only to the LibreNMS URL you configure, and starts no daemon.
 
+## Why not other LibreNMS MCP servers or direct API scripts?
+
+| Tool | Runtime | CLI + MCP in one package | Write safety for AI agents |
+| --- | --- | --- | --- |
+| **librenmsctrl** | Node.js / TypeScript (`npx`) | Yes (`librenmsctrl` + `librenms-mcp`) | Writes gated behind explicit flags so an agent cannot mute alerts silently |
+| `mhajder/librenms-mcp` | Python | MCP only | Read/query focused |
+| `clearminds/clr-librenms-mcp` | Python | MCP only | Read-only |
+| Custom `curl` scripts | Shell | Scripts only | Manual auth and parsing |
+
+Pick a Python-only wrapper if your shop standardizes strictly on Python. Pick `librenmsctrl` if you want one TypeScript package that serves both cron/shell scripts (`librenmsctrl`) and stdio MCP clients (`librenms-mcp`) with explicit write gates.
+
+## FAQ
+
+**Can an AI agent acknowledge or mute a LibreNMS alert without approval?**
+No. Alert acknowledgements, maintenance windows, and other write verbs require explicit write enablement and confirmation flags.
+
+**Does `librenmsctrl` work with Claude Code, Claude Desktop, Cursor, and Codex?**
+Yes. Run `npx -y @solomonneas/librenms-mcp` over stdio with `LIBRENMS_URL` and `LIBRENMS_API_TOKEN`.
+
+**Does `librenmsctrl` pair with a visual NOC dashboard?**
+Yes. Pair it with [watchtower](https://github.com/lidless-labs/watchtower) for a live LibreNMS + Proxmox topology dashboard and [cutsheet](https://github.com/lidless-labs/cutsheet) for switch/firewall config diff risk analysis.
+
+## Part of Lidless Labs
+
+`librenmsctrl` is maintained by [Lidless Labs](https://lidless.dev) ([GitHub](https://github.com/lidless-labs)). Related network and homelab tools:
+
+- [watchtower](https://github.com/lidless-labs/watchtower) - self-hosted NOC dashboard for LibreNMS and Proxmox VE
+- [cutsheet](https://github.com/lidless-labs/cutsheet) - self-hosted network config diff and risk analysis (Oxidized alternative)
+- [proxmox-mcp](https://github.com/lidless-labs/proxmox-mcp) - Proxmox VE MCP server and CLI with gated writes
+- [adguardctrl](https://github.com/lidless-labs/adguardctrl) - AdGuard Home DNS CLI and MCP server with confirm-gated writes
+- [n8nctrl](https://github.com/lidless-labs/n8nctrl) - n8n workflow inspection, validation, and ops over CLI and MCP
+
 ## Contributing
 
 Patches welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for what lands easily, [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and the issue and PR templates under [.github/](.github). All public output should be scrubbed of personal hostnames, tokens, and real IPs.

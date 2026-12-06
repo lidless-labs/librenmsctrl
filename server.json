@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lidless-labs/librenmsctrl",
+  "title": "LibreNMS Network CLI & MCP Server",
+  "description": "LibreNMS CLI and MCP server for devices, ports, sensors, and alerts over stdio with gated writes.",
+  "version": "0.3.1",
+  "websiteUrl": "https://lidless.dev/librenms-mcp",
+  "repository": {
+    "url": "https://github.com/lidless-labs/librenmsctrl",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@solomonneas/librenms-mcp",
+      "version": "0.3.1",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "LIBRENMS_URL",
+          "description": "Configuration value for LIBRENMS_URL",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "LIBRENMS_API_TOKEN",
+          "description": "Configuration value for LIBRENMS_API_TOKEN",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

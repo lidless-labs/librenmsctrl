@@ -1,6 +1,6 @@
 {
   "name": "@solomonneas/librenms-mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "librenmsctrl operator CLI for LibreNMS with an MCP-compatible adapter",
   "keywords": [
     "librenms",
@@ -8,7 +8,17 @@
     "network-monitoring",
     "observability",
     "mcp",
-    "model-context-protocol"
+    "model-context-protocol",
+    "librenms-mcp",
+    "snmp",
+    "netops",
+    "noc",
+    "homelab",
+    "self-hosted",
+    "cli",
+    "mcp-server",
+    "claude-code",
+    "lidless-labs"
   ],
   "type": "module",
   "openclaw": {
@@ -85,5 +95,6 @@
       "undici": "^8.12.3",
       "zod": "^4.6.7"
     }
-  }
+  },
+  "mcpName": "io.github.lidless-labs/librenmsctrl"
 }
